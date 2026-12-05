@@ -6,6 +6,7 @@ import {
 	extractPathLeaf,
 	extractRelativeFolder,
 	joinRootAndFolder,
+	resolveRadarrEditPath,
 	shouldMoveProviderFiles,
 } from "@/providers/provider-media-paths";
 
@@ -69,5 +70,28 @@ export function buildEditPathPreview(input: {
 		getRootFolderDisplayPath: folderName
 			? (rootFolderPath) => joinRootAndFolder(rootFolderPath, folderName)
 			: undefined,
+	};
+}
+
+export function buildRadarrEditPathPreview(input: {
+	selectedRootFolderPath?: string | null;
+	existingMedia: EditPreviewSource;
+}): ProviderRootFolderPathPreview {
+	const { existingMedia } = input;
+	const currentPath = existingMedia.path ?? null;
+	const selectedRootFolderPath = input.selectedRootFolderPath?.trim()
+		? input.selectedRootFolderPath
+		: existingMedia.rootFolderPath;
+	const selectedPreviewPath = selectedRootFolderPath?.trim()
+		? resolveRadarrEditPath(existingMedia, selectedRootFolderPath)
+		: null;
+
+	return {
+		mode: "edit",
+		currentPath,
+		selectedPreviewPath,
+		willMove: shouldMoveProviderFiles(currentPath, selectedPreviewPath),
+		getRootFolderDisplayPath: (rootFolderPath) =>
+			resolveRadarrEditPath(existingMedia, rootFolderPath) ?? rootFolderPath,
 	};
 }

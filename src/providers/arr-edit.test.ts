@@ -1,7 +1,7 @@
 /** Focused full-payload and provider-specific Arr edit tests. */
 
 import { describe, expect, it, vi } from "vitest";
-import type { RadarrClient } from "./radarr/client";
+import { RadarrClient } from "./radarr/client";
 import { updateRadarrMovie } from "./radarr/edit";
 import type { RadarrMovie } from "./radarr/types";
 import type {
@@ -171,53 +171,48 @@ describe("Arr edit workflows", () => {
 		expect(client.getSeriesFolderName).not.toHaveBeenCalled();
 	});
 
-	it("preserves a nested Radarr relative folder when changing roots", async () => {
-		const shallowMovie = createMovie({
-			path: "/movies/Old Folder",
-		});
-		const fullMovie = {
-			...shallowMovie,
-			titleSlug: "example-movie",
-			path: "/movies/Anime/Example Movie",
-			minimumAvailability: "announced" as const,
-		};
-		const updatedMovie = {
-			...fullMovie,
-			rootFolderPath: "/movies-4k",
-			path: "/movies-4k/Anime/Example Movie",
-		};
-		const client = {
-			findMovieByTmdbId: vi.fn(async () => shallowMovie),
-			getMovieById: vi.fn(async () => fullMovie),
-			getTags: vi.fn(async () => []),
-			createTag: vi.fn(),
-			updateMovie: vi.fn(async () => updatedMovie),
-		};
+	it.each([
+		{ root: undefined, path: "/movies/Anime/Example Movie/", move: false },
+		{ root: "/Movies", path: "/Movies/Anime/Example Movie", move: true },
+	])(
+		"sends the correct Radarr PUT path with moveFiles=$move",
+		async ({ root, path, move }) => {
+			const currentPath = "/movies/Anime/Example Movie/";
+			const fullMovie = createMovie({
+				path: currentPath,
+				folderName: currentPath,
+			});
+			const fetchMock = vi
+				.fn<typeof fetch>()
+				.mockResolvedValueOnce(Response.json([createMovie()]))
+				.mockResolvedValueOnce(Response.json(fullMovie))
+				.mockResolvedValueOnce(Response.json({ ...fullMovie, path }));
+			vi.stubGlobal("fetch", fetchMock);
 
-		await expect(
-			updateRadarrMovie(
+			await updateRadarrMovie(
 				{
 					tmdbId,
 					form: {
-						rootFolderPath: "/movies-4k",
+						...(root === undefined ? {} : { rootFolderPath: root }),
+						monitored: false,
 						freeformTags: [],
 					},
 					credentials,
 				},
-				{ client: client as unknown as RadarrClient },
-			),
-		).resolves.toBe(updatedMovie);
+				{ client: new RadarrClient({ hasUrlPermission: async () => true }) },
+			);
 
-		expect(client.updateMovie).toHaveBeenCalledWith(
-			fullMovie.id,
-			{
+			const [url, request] = fetchMock.mock.calls[2] ?? [];
+			expect(url).toBe(
+				`${credentials.url}/api/v3/movie/${fullMovie.id}?moveFiles=${move}`,
+			);
+			expect(request?.method).toBe("PUT");
+			expect(JSON.parse(String(request?.body))).toEqual({
 				...fullMovie,
-				rootFolderPath: "/movies-4k",
-				path: "/movies-4k/Anime/Example Movie",
-				tags: [],
-			},
-			credentials,
-			{ moveFiles: true },
-		);
-	});
+				rootFolderPath: root ?? fullMovie.rootFolderPath,
+				path,
+				monitored: false,
+			});
+		},
+	);
 });
