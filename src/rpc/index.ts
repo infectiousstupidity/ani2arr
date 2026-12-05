@@ -96,7 +96,10 @@ export interface Ani2arrApi {
 	): Promise<SeerrConnectionCheckOutput>;
 	checkConfiguredSeerrConnection(): Promise<SeerrConnectionCheckOutput>;
 	checkConfiguredSeerrCsrfSupport(): Promise<{ ok: true }>;
-	requestInSeerr(input: RequestInSeerrInput): Promise<RequestInSeerrOutput>;
+	requestInSeerr(
+		input: RequestInSeerrInput,
+		origin?: string,
+	): Promise<RequestInSeerrOutput>;
 	getSeerrMediaStatus(
 		input: GetSeerrMediaStatusInput,
 	): Promise<GetSeerrMediaStatusOutput>;
