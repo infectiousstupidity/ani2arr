@@ -224,30 +224,75 @@ describe("mappingHandlers", () => {
 		});
 	});
 
-	it("keeps an unresolved upstream conflict under Needs review", async () => {
-		mockMappingRecords({
-			radarr: [
-				mappingRecord(aid(39), "radarr", {
-					kind: "ambiguous",
-					targets: [
-						{ provider: "radarr", providerId: tmdb(39) },
-						{ provider: "radarr", providerId: tmdb(40) },
-					],
-				}),
-			],
-		});
-		getProviderConfigMock.mockResolvedValue(credentials);
-
-		await expect(mappingHandlers.getMappings()).resolves.toContainEqual(
-			expect.objectContaining({
-				key: "radarr:ambiguous:anilist:39",
-				rows: [
-					expect.objectContaining({
-						anilistId: aid(39),
-						mappingRowStatus: "needs-review",
-					}),
-				],
+	describe.each([
+		{
+			provider: "sonarr" as const,
+			target: (id: number) => ({
+				provider: "sonarr" as const,
+				providerId: tvdb(id),
 			}),
+		},
+		{
+			provider: "radarr" as const,
+			target: (id: number) => ({
+				provider: "radarr" as const,
+				providerId: tmdb(id),
+			}),
+		},
+	])("$provider mapping library state", ({ provider, target }) => {
+		it.each([
+			{ library: "unconfigured", isInLibrary: null, mappedStatus: "unknown" },
+			{ library: "rejected", isInLibrary: null, mappedStatus: "unknown" },
+			{ library: "empty", isInLibrary: false, mappedStatus: "can-add" },
+		])(
+			"distinguishes a $library library",
+			async ({ library, isInLibrary, mappedStatus }) => {
+				const mapped = mappingRecord(aid(38), provider, {
+					kind: "mapped",
+					source: "manual",
+					providerId: target(38).providerId,
+				});
+				const ambiguous = mappingRecord(aid(39), provider, {
+					kind: "ambiguous",
+					targets: [target(39), target(40)],
+				});
+				mockMappingRecords({ [provider]: [mapped, ambiguous] });
+				if (library !== "unconfigured") {
+					getProviderConfigMock.mockResolvedValue(credentials);
+				}
+				if (library === "rejected") {
+					const getSnapshots =
+						provider === "sonarr"
+							? sonarrLibrary.getSeriesSnapshots
+							: radarrLibrary.getMovieSnapshots;
+					vi.mocked(getSnapshots).mockRejectedValue(new Error("unavailable"));
+				}
+
+				const groups = await mappingHandlers.getMappings();
+
+				expect
+					.soft(
+						groups.find((group) => group.providerId === target(38).providerId),
+					)
+					.toMatchObject({
+						isInLibrary,
+						rows: [{ anilistId: aid(38), mappingRowStatus: mappedStatus }],
+					});
+				expect
+					.soft(groups.find((group) => group.providerId === null))
+					.toMatchObject({
+						key: `${provider}:ambiguous:anilist:39`,
+						isInLibrary,
+						rows: [
+							{
+								anilistId: aid(39),
+								mappingRowStatus:
+									isInLibrary === null ? "unknown" : "needs-review",
+								result: ambiguous.result,
+							},
+						],
+					});
+			},
 		);
 	});
 
