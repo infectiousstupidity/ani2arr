@@ -388,34 +388,49 @@ describe("Arr library cache contract", () => {
 			},
 		);
 
-		it("falls back to the mutated baseline after a failed refresh", async () => {
-			const harness = create();
-			await harness.cache.write(
-				harness.cacheKey,
-				[harness.snapshot],
-				CACHE_TTL,
-			);
-			const started = createDeferred<void>();
-			const finish = createDeferred<void>();
-			harness.fetchAll.mockImplementationOnce(async () => {
-				started.resolve();
-				await finish.promise;
-				throw new Error("unavailable");
-			});
+		it.each(["succeeds", "fails"])(
+			"falls back to the mutated baseline when refresh fails and persisting the error TTL %s",
+			async (persistence) => {
+				const harness = create();
+				await harness.cache.write(
+					harness.cacheKey,
+					[harness.snapshot],
+					CACHE_TTL,
+				);
+				const write = vi.mocked(harness.cache.write);
+				write.mockClear();
+				const started = createDeferred<void>();
+				const finish = createDeferred<void>();
+				harness.fetchAll.mockImplementationOnce(async () => {
+					started.resolve();
+					await finish.promise;
+					throw new Error("unavailable");
+				});
 
-			const refresh = harness.refresh(harness.credentials);
-			await started.promise;
-			await expect(harness.upsertOther()).resolves.toBe(true);
-			finish.resolve();
-			const expected = [harness.snapshot, harness.otherSnapshot];
-			await expect(refresh).resolves.toEqual(expected);
-			expect(harness.cache.value(harness.cacheKey)).toEqual(expected);
-			await expect(harness.getSnapshots(harness.credentials)).resolves.toEqual(
-				expected,
-			);
-			expect(harness.fetchAll).toHaveBeenCalledOnce();
-			expect(harness.onChanged).not.toHaveBeenCalled();
-		});
+				const refresh = harness.refresh(harness.credentials);
+				await started.promise;
+				await expect(harness.upsertOther()).resolves.toBe(true);
+				if (persistence === "fails") {
+					write.mockRejectedValueOnce(new Error("error TTL write unavailable"));
+				}
+				finish.resolve();
+				const expected = [harness.snapshot, harness.otherSnapshot];
+				await expect(refresh).resolves.toEqual(expected);
+				expect(write).toHaveBeenCalledTimes(2);
+				expect(write).toHaveBeenNthCalledWith(
+					2,
+					harness.cacheKey,
+					expected,
+					expect.objectContaining({ meta: { lastErrorCode: "UNKNOWN_ERROR" } }),
+				);
+				expect(harness.cache.value(harness.cacheKey)).toEqual(expected);
+				await expect(
+					harness.getSnapshots(harness.credentials),
+				).resolves.toEqual(expected);
+				expect(harness.fetchAll).toHaveBeenCalledOnce();
+				expect(harness.onChanged).not.toHaveBeenCalled();
+			},
+		);
 
 		it("clears an in-flight write and discards a queued mutation", async () => {
 			const harness = create();

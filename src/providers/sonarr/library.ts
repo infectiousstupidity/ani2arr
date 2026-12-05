@@ -176,7 +176,17 @@ export class SonarrLibrary {
 							...CACHE_TTL.error,
 							meta: { lastErrorCode: normalized.code },
 						};
-						await this.writeSnapshots(scope, cached.value, ttl, generation);
+						await this.writeSnapshots(
+							scope,
+							cached.value,
+							ttl,
+							generation,
+						).catch((storageError: unknown) => {
+							logError(
+								normalizeError(storageError),
+								"SonarrLibrary:persistErrorTtl",
+							);
+						});
 						this.assertCurrent(generation, credentials);
 						return cached.value;
 					}
