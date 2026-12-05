@@ -160,11 +160,11 @@ export function BrowseOverlays({
 					target.key,
 				);
 			})}
-			{mediaModal.state ? (
+			{mediaModal.launch ? (
 				<MediaModal
-					key={`modal-${sourceIdentityKey(mediaModal.state.source)}`}
-					state={mediaModal.state}
-					onClose={mediaModal.close}
+					key={mediaModal.launch.key}
+					state={mediaModal.launch.state}
+					onClose={mediaModal.launch.close}
 					container={portalContainer}
 				/>
 			) : null}

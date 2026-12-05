@@ -31,7 +31,6 @@ import { usePublicOptions } from "@/queries/options";
 import { useA2aBroadcasts } from "@/queries/use-a2a-broadcasts";
 import type { PublicOptions } from "@/settings/types";
 import type { AnimeFormat } from "@/shared/types/anime-format";
-import { ConfirmProvider } from "@/shared/ui/feedback/confirm-provider";
 import { useTheme } from "@/shared/hooks/use-theme";
 import MediaActions from "@/content/anime-page/media-actions";
 
@@ -504,35 +503,33 @@ export function ContentRoot({
 
 	return (
 		<div ref={setHostElement} style={{ width: "100%" }}>
-			<ConfirmProvider portalContainer={hostElement ?? null}>
-				<AnimePageActionStack
-					compact={compactActions}
-					showProviderAction={showProviderAction}
-					provider={provider}
-					source={source}
-					displayTitle={displayTitle}
-					providerTitle={providerTitle}
-					metadata={metadata}
-					isConfigured={isConfigured}
-					options={options}
-					statusBlocked={statusBlocked}
-					portalContainer={hostElement}
-					onOpenSetup={openSetup}
-					onOpenMapping={openMapping}
-					showSeerrAction={showSeerrAction}
-					seerrMediaType={seerrMediaType}
-					seerrStatusBlocked={seerrStatusBlocked}
-					onOpenSeerrModal={openSeerrModal}
+			<AnimePageActionStack
+				compact={compactActions}
+				showProviderAction={showProviderAction}
+				provider={provider}
+				source={source}
+				displayTitle={displayTitle}
+				providerTitle={providerTitle}
+				metadata={metadata}
+				isConfigured={isConfigured}
+				options={options}
+				statusBlocked={statusBlocked}
+				portalContainer={hostElement}
+				onOpenSetup={openSetup}
+				onOpenMapping={openMapping}
+				showSeerrAction={showSeerrAction}
+				seerrMediaType={seerrMediaType}
+				seerrStatusBlocked={seerrStatusBlocked}
+				onOpenSeerrModal={openSeerrModal}
+			/>
+			{hostElement && mediaModal.launch ? (
+				<MediaModal
+					key={mediaModal.launch.key}
+					state={mediaModal.launch.state}
+					onClose={mediaModal.launch.close}
+					container={hostElement}
 				/>
-				{hostElement && mediaModal.state ? (
-					<MediaModal
-						key={`modal-${sourceIdentityKey(source)}`}
-						state={mediaModal.state}
-						onClose={mediaModal.close}
-						container={hostElement}
-					/>
-				) : null}
-			</ConfirmProvider>
+			) : null}
 		</div>
 	);
 }
