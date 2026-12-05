@@ -225,9 +225,9 @@ function resolveRequiredRootFolderPath(input: {
 	value: string | undefined;
 	fallback: string | undefined;
 }): string {
-	const resolvedValue = input.value?.trim() || input.fallback?.trim() || "";
+	const resolvedValue = input.value?.trim() ? input.value : input.fallback;
 
-	if (!resolvedValue) {
+	if (!resolvedValue?.trim()) {
 		throw createError(
 			ErrorCode.VALIDATION_ERROR,
 			"Missing Sonarr root folder for update.",
