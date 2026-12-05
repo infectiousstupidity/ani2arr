@@ -305,7 +305,14 @@ export function resetExtensionState(): Promise<boolean> {
 		await clearAutoResults();
 		await clearPersistentCaches();
 		const permissionsCleared = await clearResetPermissions(previousOptions);
-		await publishExtensionResetCompleted();
+		try {
+			await publishExtensionResetCompleted();
+		} catch (error) {
+			logError(
+				normalizeError(error),
+				"Ani2arrApi:publishExtensionResetCompleted",
+			);
+		}
 		return permissionsCleared;
 	})().finally(() => {
 		resetInFlight = null;

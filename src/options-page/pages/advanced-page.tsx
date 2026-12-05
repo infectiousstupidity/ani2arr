@@ -10,14 +10,17 @@ import ConfirmDialog from "@/shared/ui/primitives/confirm-dialog";
 import { Switch } from "@/shared/ui/primitives/switch";
 import { cn } from "@/shared/utils/cn";
 import { SettingsRow, SettingsSection } from "../components/settings-section";
-import { useResetExtensionState } from "../hooks/use-reset-extension-state";
+import type { useResetExtensionState } from "../hooks/use-reset-extension-state";
 
-export const AdvancedPage = () => {
+export const AdvancedPage = ({
+	reset,
+}: {
+	reset: ReturnType<typeof useResetExtensionState>;
+}) => {
 	const { data: publicOptions } = usePublicOptions();
 	const saveOptions = useUpdatePublicOptions();
 	const [showResetDialog, setShowResetDialog] = useState(false);
-	const { resetExtensionState, isResetting, resetError, resetSuccess } =
-		useResetExtensionState();
+	const { resetExtensionState, isResetting, resetError, resetSuccess } = reset;
 	const debugLogging = publicOptions?.debugLogging ?? false;
 
 	const resetStatus =

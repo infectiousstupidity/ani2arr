@@ -12,6 +12,7 @@ import {
 	EXTENSION_RESET_COMPLETED_CHANGE_KEY,
 	providerConnectionRevisionItem,
 } from "@/rpc/revision-signals";
+import * as errorUtils from "@/shared/errors/error-utils";
 import { createDefaultExtensionOptions } from "@/settings/schema";
 import { commitProviderConnection } from "./connection-workflows";
 import {
@@ -391,6 +392,26 @@ describe("api services", () => {
 		).toEqual({
 			[EXTENSION_RESET_COMPLETED_CHANGE_KEY]: expect.any(String),
 		});
+	});
+
+	it("logs notification write failure without rejecting a completed reset", async () => {
+		const write = vi
+			.spyOn(browser.storage.local, "set")
+			.mockRejectedValueOnce(new Error("Notification write failed"));
+		const log = vi.spyOn(errorUtils, "logError").mockImplementation(() => {});
+
+		await expect(maintenanceHandlers.resetExtensionState()).resolves.toEqual({
+			ok: true,
+			permissionsCleared: true,
+		});
+		expect(clearAllTtlCachesMock).toHaveBeenCalledOnce();
+		expect(write).toHaveBeenCalledWith({
+			[EXTENSION_RESET_COMPLETED_CHANGE_KEY]: expect.any(String),
+		});
+		expect(log).toHaveBeenCalledWith(
+			expect.objectContaining({ message: "Notification write failed" }),
+			"Ani2arrApi:publishExtensionResetCompleted",
+		);
 	});
 
 	it("does not publish reset completion when a durable clear fails", async () => {

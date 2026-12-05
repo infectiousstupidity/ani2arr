@@ -422,7 +422,11 @@ it.each(["scoped revision", "global revision", "full reset"])(
 	},
 );
 
-it.each(["permissions incomplete", "durable clear failed"])(
+it.each([
+	"notification write failed",
+	"permissions incomplete",
+	"durable clear failed",
+])(
 	"updates the initiating options client without a storage event only after a durable reset (%s)",
 	async (outcome) => {
 		vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
@@ -433,11 +437,12 @@ it.each(["permissions incomplete", "durable clear failed"])(
 			queryKey: linkedKey,
 			queryFn: () => request.promise,
 		});
-		const cleared = outcome === "permissions incomplete";
+		const cleared = outcome !== "durable clear failed";
+		const permissionsCleared = outcome === "notification write failed";
 		if (cleared)
 			resetExtensionState.mockResolvedValueOnce({
 				ok: true,
-				permissionsCleared: false,
+				permissionsCleared,
 			});
 		else
 			resetExtensionState.mockRejectedValueOnce(
@@ -445,11 +450,12 @@ it.each(["permissions incomplete", "durable clear failed"])(
 			);
 		let reset: (() => Promise<boolean>) | undefined;
 		function Initiator() {
-			const { resetExtensionState, resetError } = useResetExtensionState();
+			const { resetExtensionState, resetError, resetSuccess } =
+				useResetExtensionState();
 			useEffect(() => {
 				reset = resetExtensionState;
 			}, [resetExtensionState]);
-			return resetError;
+			return resetError ?? (resetSuccess ? "Reset succeeded" : null);
 		}
 		const container = document.createElement("div");
 		const root = createRoot(container);
@@ -463,16 +469,19 @@ it.each(["permissions incomplete", "durable clear failed"])(
 			await act(async () => mount());
 			await act(async () => {
 				if (!reset) throw new Error("Initiator was not mounted");
-				expect(await reset()).toBe(false);
+				expect(await reset()).toBe(permissionsCleared);
 				request.resolve(["old link"]);
 				await inactive;
 			});
 			expect(client.getQueryData(linkedKey)).toEqual(
 				cleared ? undefined : ["old link"],
 			);
-			expect(container.textContent).toContain(
-				cleared ? "not all extension permissions" : "Durable clear failed",
-			);
+			const expectedMessage = {
+				"notification write failed": "Reset succeeded",
+				"permissions incomplete": "not all extension permissions",
+				"durable clear failed": "Durable clear failed",
+			}[outcome];
+			expect(container.textContent).toContain(expectedMessage);
 		} finally {
 			request.resolve([]);
 			await act(async () => root.unmount());
