@@ -17,8 +17,10 @@ describe("Radarr edit path preview", () => {
 		},
 	);
 
-	it("preserves the nested suffix of a mixed-separator UNC path", () => {
-		const path = String.raw`//NAS\Movies\Anime\Example`;
+	it.each([
+		String.raw`//NAS\Movies\Anime\Example`,
+		String.raw`/\NAS\Movies\Anime\Example`,
+	])("preserves the nested suffix of mixed-separator UNC path %s", (path) => {
 		const preview = buildRadarrEditPathPreview({
 			existingMedia: { path, rootFolderPath: String.raw`\\NAS\Movies` },
 			selectedRootFolderPath: String.raw`D:\Movies`,

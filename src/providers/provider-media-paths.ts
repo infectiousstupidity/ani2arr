@@ -2,7 +2,7 @@
 
 // Infer the path syntax from the server's path, not the browser host OS.
 const isWindowsPath = (path: string): boolean =>
-	/^(?:[a-z]:[/\\]|\\|\/\/[^/\\]+[/\\][^/\\]+)/i.test(path);
+	/^(?:[a-z]:[/\\]|\\|[/\\]{2}[^/\\]+[/\\][^/\\]+)/i.test(path);
 
 function normalizeSeparators(path: string): string {
 	return isWindowsPath(path) ? path.replaceAll("\\", "/") : path;
