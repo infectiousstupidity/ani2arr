@@ -30,6 +30,7 @@ import {
 	queryKeys,
 } from "./query-keys";
 import { invalidateAfterSeerrRequest } from "./invalidation";
+import { getOrCreateSeerrRequestOrigin } from "./query-client";
 
 const NON_RETRYABLE_SEERR_ERRORS = new Set<ErrorCode>([
 	ErrorCode.SEERR_AUTH_REQUIRED,
@@ -220,7 +221,11 @@ export const useRequestInSeerr = () => {
 
 	return useMutation<RequestInSeerrOutput, ExtensionError, RequestInSeerrInput>(
 		{
-			mutationFn: (input) => getAni2arrApi().requestInSeerr(input),
+			mutationFn: (input) =>
+				getAni2arrApi().requestInSeerr(
+					input,
+					getOrCreateSeerrRequestOrigin(queryClient),
+				),
 			onSuccess: (_request, variables) => {
 				const statusRequest = normalizeSeerrMediaStatusRequest(variables);
 				queryClient.setQueryData(queryKeys.seerrMediaStatus(statusRequest), {

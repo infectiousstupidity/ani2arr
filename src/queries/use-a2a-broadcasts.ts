@@ -4,14 +4,18 @@
 import { useEffect } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { browser } from "wxt/browser";
+import { getOrCreateSeerrRequestOrigin } from "@/queries/query-client";
 import {
 	invalidateAfterMappingsRevision,
 	invalidateAfterProviderLibraryChange,
+	invalidateAfterSeerrRequest,
 } from "@/queries/invalidation";
 import {
 	MAPPINGS_REVISION_CHANGE_KEY,
 	RADARR_LIBRARY_REVISION_CHANGE_KEY,
 	readMappingsRevisionScope,
+	readSeerrRequestRevisionScope,
+	SEERR_REQUEST_REVISION_CHANGE_KEY,
 	SONARR_LIBRARY_REVISION_CHANGE_KEY,
 } from "@/rpc/revision-signals";
 
@@ -38,6 +42,19 @@ export function useA2aBroadcasts(): void {
 					queryClient,
 					readMappingsRevisionScope(mappingsChange.newValue),
 				);
+			}
+
+			const seerrChange = changes[SEERR_REQUEST_REVISION_CHANGE_KEY];
+			const seerrRequest = readSeerrRequestRevisionScope(seerrChange?.newValue);
+			// Firefox can report unchanged values.
+			// The initiating client refreshes on RPC success, even if storage fails.
+			if (
+				seerrRequest &&
+				seerrRequest.id !==
+					readSeerrRequestRevisionScope(seerrChange?.oldValue)?.id &&
+				seerrRequest.origin !== getOrCreateSeerrRequestOrigin(queryClient)
+			) {
+				invalidateAfterSeerrRequest(queryClient, seerrRequest);
 			}
 		};
 

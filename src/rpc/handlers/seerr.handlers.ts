@@ -16,7 +16,11 @@ import {
 } from "@/mapping/manual.store";
 import { getUniqueAniListIdForSource } from "@/mapping/upstream.store";
 import { buildSeerrRequestPayload } from "@/providers/seerr/request";
-import { bumpMappingsRevision } from "@/rpc/revision-signals";
+import {
+	bumpMappingsRevision,
+	bumpSeerrRequestRevision,
+} from "@/rpc/revision-signals";
+import { logger } from "@/shared/utils/logger";
 import {
 	requireMediaType,
 	requireSeasons,
@@ -119,7 +123,7 @@ export const seerrHandlers = {
 		return { ok: true as const };
 	},
 
-	async requestInSeerr(input: RequestInSeerrInput) {
+	async requestInSeerr(input: RequestInSeerrInput, origin?: string) {
 		const mediaType = requireMediaType(input.mediaType);
 		const tmdbId = requireTmdbId(input.tmdbId);
 		const tvInput = input as { tvdbId?: unknown; seasons?: unknown };
@@ -135,10 +139,22 @@ export const seerrHandlers = {
 						seasons: requireSeerrSeasons(tvInput.seasons),
 					};
 		const connection = await requireSeerrConnection();
-		return seerrClient.requestMedia(
+		const request = await seerrClient.requestMedia(
 			buildSeerrRequestPayload(validated),
 			connection,
 		);
+		try {
+			await bumpSeerrRequestRevision({
+				mediaType,
+				tmdbId,
+				...(typeof origin === "string" ? { origin } : {}),
+			});
+		} catch {
+			logger.warn(
+				"Failed to notify other contexts of a successful Seerr request.",
+			);
+		}
+		return request;
 	},
 
 	async getSeerrMediaStatus(input: GetSeerrMediaStatusInput) {
