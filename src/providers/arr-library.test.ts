@@ -45,7 +45,7 @@ type LibraryHarness = {
 	cacheKey: string;
 	otherCacheKey: string;
 	providerId: number;
-	snapshot: unknown;
+	snapshot: SonarrSeriesSnapshot | RadarrMovieSnapshot;
 	otherSnapshot: unknown;
 	entity: unknown;
 	otherEntity: unknown;
@@ -466,15 +466,23 @@ describe("Arr library cache contract", () => {
 	);
 
 	it.each(libraryCases)(
-		"verifies live after a cold $name refresh failure",
+		"verifies a cold $name item without treating it as a complete library",
 		async ({ create }) => {
 			const harness = create();
-			harness.fetchAll.mockRejectedValue(new Error("unavailable"));
+			const onCacheChanged = vi.fn();
+			harness.fetchAll.mockResolvedValue([harness.entity, harness.otherEntity]);
 			harness.find.mockResolvedValue(harness.entity);
 			await expect(
-				harness.status(harness.providerId, vi.fn()),
+				harness.status(harness.providerId, onCacheChanged),
 			).resolves.toMatchObject({ isInLibrary: true });
-			expect(harness.cache.keys()).toEqual([]);
+			expect(harness.fetchAll).not.toHaveBeenCalled();
+			expect(harness.cache.write).not.toHaveBeenCalled();
+			expect(onCacheChanged).not.toHaveBeenCalled();
+			await expect(harness.getSnapshots(harness.credentials)).resolves.toEqual([
+				harness.snapshot,
+				harness.otherSnapshot,
+			]);
+			expect(harness.fetchAll).toHaveBeenCalledOnce();
 		},
 	);
 
@@ -489,7 +497,7 @@ describe("Arr library cache contract", () => {
 			await expect(
 				harness.status(harness.providerId, vi.fn()),
 			).resolves.toMatchObject({ isInLibrary: true });
-			expect(harness.cache.read).toHaveBeenCalledTimes(2);
+			expect(harness.cache.read).toHaveBeenCalledOnce();
 		},
 	);
 
@@ -627,6 +635,64 @@ describe("Arr library cache contract", () => {
 	);
 
 	it.each(libraryCases)(
+		"publishes changed $name metadata once without refreshing a stale library",
+		async ({ create }) => {
+			const harness = create();
+			const onCacheChanged = vi.fn();
+			const original = { ...harness.snapshot, title: "Previous title" };
+			const stale = [original, harness.otherSnapshot];
+			await harness.cache.write(harness.cacheKey, stale, CACHE_TTL);
+			vi.mocked(harness.cache.read).mockResolvedValueOnce({
+				value: stale,
+				stale: true,
+				staleAt: Date.now() - 1,
+				expiresAt: Date.now() + CACHE_TTL.hardMs,
+			});
+			vi.mocked(harness.cache.write).mockClear();
+			harness.find.mockResolvedValue(harness.entity);
+
+			for (let attempt = 0; attempt < 2; attempt++) {
+				await expect(
+					harness.status(harness.providerId, onCacheChanged),
+				).resolves.toMatchObject({ isInLibrary: true });
+				expect(harness.cache.value(harness.cacheKey)).toEqual([
+					harness.snapshot,
+					harness.otherSnapshot,
+				]);
+				expect(harness.cache.write).toHaveBeenCalledOnce();
+				expect(onCacheChanged).toHaveBeenCalledOnce();
+			}
+			expect(harness.fetchAll).not.toHaveBeenCalled();
+		},
+	);
+
+	it.each(libraryCases)(
+		"ignores a $name verification completed after cache clear",
+		async ({ create }) => {
+			const harness = create();
+			const onCacheChanged = vi.fn();
+			const started = createDeferred<void>();
+			const live = createDeferred<unknown>();
+			harness.find.mockImplementationOnce(() => {
+				started.resolve();
+				return live.promise;
+			});
+			harness.fetchAll.mockResolvedValue([harness.otherEntity]);
+			const pending = harness.status(harness.providerId, onCacheChanged);
+			await started.promise;
+			await harness.clear();
+			await harness.getSnapshots(harness.credentials);
+
+			live.resolve(harness.entity);
+			await expect(pending).resolves.toMatchObject({ isInLibrary: null });
+			expect(harness.cache.value(harness.cacheKey)).toEqual([
+				harness.otherSnapshot,
+			]);
+			expect(onCacheChanged).not.toHaveBeenCalled();
+		},
+	);
+
+	it.each(libraryCases)(
 		"updates stale $name cache state after live verification",
 		async ({ create }) => {
 			const harness = create();
@@ -701,16 +767,24 @@ describe("Arr library cache contract", () => {
 		async ({ create }) => {
 			const harness = create();
 
-			await harness.cache.write(harness.cacheKey, [], CACHE_TTL);
+			const onCacheChanged = vi.fn();
+			await harness.cache.write(
+				harness.cacheKey,
+				[harness.snapshot],
+				CACHE_TTL,
+			);
 			harness.find.mockRejectedValueOnce(new Error("Provider unavailable"));
 
 			await expect(
-				harness.status(harness.providerId, vi.fn()),
+				harness.status(harness.providerId, onCacheChanged),
 			).resolves.toMatchObject({
 				providerId: harness.providerId,
 				isInLibrary: null,
 				libraryUnknownReason: "library-check-failed",
 			});
+			expect(harness.cache.value(harness.cacheKey)).toEqual([harness.snapshot]);
+			expect(harness.lookup).not.toHaveBeenCalled();
+			expect(onCacheChanged).not.toHaveBeenCalled();
 		},
 	);
 

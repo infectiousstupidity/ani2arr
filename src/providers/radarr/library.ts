@@ -218,53 +218,22 @@ export class RadarrLibrary {
 			libraryUnknownReason: "library-check-failed",
 		};
 		if (!this.isCurrent(generation, credentials)) return unknown;
-		let snapshots: RadarrMovieSnapshot[] = [];
-		try {
-			snapshots = await this.getMovieSnapshots(credentials);
-		} catch {
-			if (input.forceVerify !== true) return unknown;
-		}
-		if (!this.isCurrent(generation, credentials)) return unknown;
-		const cachedMovie =
-			snapshots.find((movie) => movie.tmdbId === tmdbId) ?? null;
-		const existsInCache = cachedMovie !== null;
-
 		if (input.forceVerify !== true) {
-			return {
-				provider: "radarr",
-				providerId: tmdbId,
-				isInLibrary: existsInCache,
-				...(cachedMovie ? { movie: cachedMovie } : {}),
-			};
+			try {
+				const snapshots = await this.getMovieSnapshots(credentials);
+				if (!this.isCurrent(generation, credentials)) return unknown;
+				const movie = snapshots.find((item) => item.tmdbId === tmdbId);
+				return {
+					provider: "radarr",
+					providerId: tmdbId,
+					isInLibrary: movie !== undefined,
+					...(movie ? { movie } : {}),
+				};
+			} catch {
+				return unknown;
+			}
 		}
 
-		const verified = await this.verifyMovieLibraryStatus({
-			tmdbId,
-			credentials,
-			generation,
-			existsInCache,
-			onCacheChanged,
-			unknown,
-		});
-		return this.isCurrent(generation, credentials) ? verified : unknown;
-	}
-
-	private async verifyMovieLibraryStatus(input: {
-		tmdbId: TmdbId;
-		credentials: ProviderCredentials;
-		generation: number;
-		existsInCache: boolean;
-		onCacheChanged: (() => Promise<void> | void) | undefined;
-		unknown: RadarrMovieLibraryStatus;
-	}): Promise<RadarrMovieLibraryStatus> {
-		const {
-			tmdbId,
-			credentials,
-			generation,
-			existsInCache,
-			onCacheChanged,
-			unknown,
-		} = input;
 		let liveMovie: RadarrMovie | null;
 		try {
 			liveMovie = await this.client.findMovieByTmdbId(tmdbId, credentials);
@@ -274,53 +243,40 @@ export class RadarrLibrary {
 		}
 
 		if (!this.isCurrent(generation, credentials)) return unknown;
-		if (liveMovie) {
-			const snapshot = toRadarrMovieSnapshot(liveMovie);
-			if (!existsInCache) {
-				try {
-					const changed = await this.upsertMovieSnapshot(snapshot, credentials);
-					if (changed && this.isCurrent(generation, credentials)) {
-						await onCacheChanged?.();
-					}
-				} catch (error) {
-					logError(normalizeError(error), `RadarrLibrary:cache:${tmdbId}`);
-				}
-			}
-
-			if (!this.isCurrent(generation, credentials)) return unknown;
-			return {
-				provider: "radarr",
-				providerId: tmdbId,
-				isInLibrary: true,
-				movie: liveMovie,
-			};
-		}
-
 		let lookupMovie: RadarrLookupMovie | null = null;
-		try {
-			lookupMovie = await this.client.lookupMovieByTmdbId(tmdbId, credentials);
-		} catch (error) {
-			logError(normalizeError(error), `RadarrLibrary:lookup:${tmdbId}`);
-		}
-
-		if (!this.isCurrent(generation, credentials)) return unknown;
-		if (existsInCache) {
+		if (!liveMovie) {
 			try {
-				const changed = await this.removeMovieSnapshot(tmdbId, credentials);
-				if (changed && this.isCurrent(generation, credentials)) {
-					await onCacheChanged?.();
-				}
+				lookupMovie = await this.client.lookupMovieByTmdbId(
+					tmdbId,
+					credentials,
+				);
 			} catch (error) {
-				logError(normalizeError(error), `RadarrLibrary:cache:${tmdbId}`);
+				logError(normalizeError(error), `RadarrLibrary:lookup:${tmdbId}`);
 			}
 		}
 
 		if (!this.isCurrent(generation, credentials)) return unknown;
+		try {
+			const changed = liveMovie
+				? await this.upsertMovieSnapshot(
+						toRadarrMovieSnapshot(liveMovie),
+						credentials,
+					)
+				: await this.removeMovieSnapshot(tmdbId, credentials);
+			if (changed && this.isCurrent(generation, credentials)) {
+				await onCacheChanged?.();
+			}
+		} catch (error) {
+			logError(normalizeError(error), `RadarrLibrary:cache:${tmdbId}`);
+		}
+
+		if (!this.isCurrent(generation, credentials)) return unknown;
+		const movie = liveMovie ?? lookupMovie;
 		return {
 			provider: "radarr",
 			providerId: tmdbId,
-			isInLibrary: false,
-			...(lookupMovie ? { movie: lookupMovie } : {}),
+			isInLibrary: liveMovie !== null,
+			...(movie ? { movie } : {}),
 		};
 	}
 
