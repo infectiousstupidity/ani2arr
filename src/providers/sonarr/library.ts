@@ -212,53 +212,22 @@ export class SonarrLibrary {
 			libraryUnknownReason: "library-check-failed",
 		};
 		if (!this.isCurrent(generation, credentials)) return unknown;
-		let snapshots: SonarrSeriesSnapshot[] = [];
-		try {
-			snapshots = await this.getSeriesSnapshots(credentials);
-		} catch {
-			if (input.forceVerify !== true) return unknown;
-		}
-		if (!this.isCurrent(generation, credentials)) return unknown;
-		const cachedSeries =
-			snapshots.find((series) => series.tvdbId === tvdbId) ?? null;
-		const existsInCache = cachedSeries !== null;
-
 		if (input.forceVerify !== true) {
-			return {
-				provider: "sonarr",
-				providerId: tvdbId,
-				isInLibrary: existsInCache,
-				...(cachedSeries ? { series: cachedSeries } : {}),
-			};
+			try {
+				const snapshots = await this.getSeriesSnapshots(credentials);
+				if (!this.isCurrent(generation, credentials)) return unknown;
+				const series = snapshots.find((item) => item.tvdbId === tvdbId);
+				return {
+					provider: "sonarr",
+					providerId: tvdbId,
+					isInLibrary: series !== undefined,
+					...(series ? { series } : {}),
+				};
+			} catch {
+				return unknown;
+			}
 		}
 
-		const verified = await this.verifySeriesLibraryStatus({
-			tvdbId,
-			credentials,
-			generation,
-			existsInCache,
-			onCacheChanged,
-			unknown,
-		});
-		return this.isCurrent(generation, credentials) ? verified : unknown;
-	}
-
-	private async verifySeriesLibraryStatus(input: {
-		tvdbId: TvdbId;
-		credentials: ProviderCredentials;
-		generation: number;
-		existsInCache: boolean;
-		onCacheChanged: (() => Promise<void> | void) | undefined;
-		unknown: SonarrSeriesLibraryStatus;
-	}): Promise<SonarrSeriesLibraryStatus> {
-		const {
-			tvdbId,
-			credentials,
-			generation,
-			existsInCache,
-			onCacheChanged,
-			unknown,
-		} = input;
 		let liveSeries: SonarrSeries | null;
 		try {
 			liveSeries = await this.client.findSeriesByTvdbId(tvdbId, credentials);
@@ -268,59 +237,40 @@ export class SonarrLibrary {
 		}
 
 		if (!this.isCurrent(generation, credentials)) return unknown;
-		if (liveSeries) {
-			const snapshot = toSonarrSeriesSnapshot(liveSeries);
-			if (!existsInCache) {
-				try {
-					const changed = await this.upsertSeriesSnapshot(
-						snapshot,
-						credentials,
-					);
-					if (changed && this.isCurrent(generation, credentials)) {
-						await onCacheChanged?.();
-					}
-				} catch (error) {
-					logError(normalizeError(error), `SonarrLibrary:cache:${tvdbId}`);
-				}
-			}
-
-			if (!this.isCurrent(generation, credentials)) return unknown;
-			return {
-				provider: "sonarr",
-				providerId: tvdbId,
-				isInLibrary: true,
-				series: liveSeries,
-			};
-		}
-
 		let lookupSeries: SonarrLookupSeries | null = null;
-		try {
-			lookupSeries = await this.client.lookupSeriesByTvdbId(
-				tvdbId,
-				credentials,
-			);
-		} catch (error) {
-			logError(normalizeError(error), `SonarrLibrary:lookup:${tvdbId}`);
-		}
-
-		if (!this.isCurrent(generation, credentials)) return unknown;
-		if (existsInCache) {
+		if (!liveSeries) {
 			try {
-				const changed = await this.removeSeriesSnapshot(tvdbId, credentials);
-				if (changed && this.isCurrent(generation, credentials)) {
-					await onCacheChanged?.();
-				}
+				lookupSeries = await this.client.lookupSeriesByTvdbId(
+					tvdbId,
+					credentials,
+				);
 			} catch (error) {
-				logError(normalizeError(error), `SonarrLibrary:cache:${tvdbId}`);
+				logError(normalizeError(error), `SonarrLibrary:lookup:${tvdbId}`);
 			}
 		}
 
 		if (!this.isCurrent(generation, credentials)) return unknown;
+		try {
+			const changed = liveSeries
+				? await this.upsertSeriesSnapshot(
+						toSonarrSeriesSnapshot(liveSeries),
+						credentials,
+					)
+				: await this.removeSeriesSnapshot(tvdbId, credentials);
+			if (changed && this.isCurrent(generation, credentials)) {
+				await onCacheChanged?.();
+			}
+		} catch (error) {
+			logError(normalizeError(error), `SonarrLibrary:cache:${tvdbId}`);
+		}
+
+		if (!this.isCurrent(generation, credentials)) return unknown;
+		const series = liveSeries ?? lookupSeries;
 		return {
 			provider: "sonarr",
 			providerId: tvdbId,
-			isInLibrary: false,
-			...(lookupSeries ? { series: lookupSeries } : {}),
+			isInLibrary: liveSeries !== null,
+			...(series ? { series } : {}),
 		};
 	}
 

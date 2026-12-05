@@ -54,7 +54,15 @@ export class SonarrClient extends ProviderApiClient {
 		const qs = new URLSearchParams({ tvdbId: String(tvdbId) }).toString();
 		const json = await this.requestJson(`series?${qs}`, credentials);
 		const series = v.parse(v.array(SonarrSeriesSchema), json);
-		return series[0] ?? null;
+		const match = series.find((item) => item.tvdbId === tvdbId);
+		if (!match && series.length > 0) {
+			throw createError(
+				ErrorCode.API_ERROR,
+				`Sonarr series query returned no match for TVDB ID ${tvdbId}.`,
+				"Sonarr returned an unexpected series for the requested TVDB ID.",
+			);
+		}
+		return match ?? null;
 	}
 
 	public async getSeriesById(

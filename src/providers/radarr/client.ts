@@ -51,7 +51,15 @@ export class RadarrClient extends ProviderApiClient {
 		const qs = new URLSearchParams({ tmdbId: String(tmdbId) }).toString();
 		const json = await this.requestJson(`movie?${qs}`, credentials);
 		const movies = v.parse(v.array(RadarrMovieSchema), json);
-		return movies.find((movie) => movie.tmdbId === tmdbId) ?? movies[0] ?? null;
+		const match = movies.find((item) => item.tmdbId === tmdbId);
+		if (!match && movies.length > 0) {
+			throw createError(
+				ErrorCode.API_ERROR,
+				`Radarr movie query returned no match for TMDB ID ${tmdbId}.`,
+				"Radarr returned an unexpected movie for the requested TMDB ID.",
+			);
+		}
+		return match ?? null;
 	}
 
 	public async getMovieById(
