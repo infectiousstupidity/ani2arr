@@ -259,8 +259,8 @@ export const scheduleLibraryRefresh = (provider: Provider): void => {
 
 export const clearPersistentCaches = async (): Promise<void> => {
 	seerrClient.clearMediaCache();
+	// The bundled AniList index is shipped reference data, not a user cache.
 	await Promise.all([
-		anilistMetadataStore.clearLocalCache(),
 		clearUpstreamMappings(),
 		sonarrLibrary.clearSeriesSnapshotCache(),
 		radarrLibrary.clearMovieSnapshotCache(),
