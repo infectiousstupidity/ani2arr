@@ -49,6 +49,7 @@ import { logError, normalizeError } from "@/shared/errors/error-utils";
 import {
 	bumpMappingsRevision,
 	bumpProviderLibraryRevision,
+	publishExtensionResetCompleted,
 	resetAllRevisions,
 } from "@/rpc/revision-signals";
 import { fetchProviderCandidates } from "./provider-candidate-search";
@@ -303,7 +304,9 @@ export function resetExtensionState(): Promise<boolean> {
 		await clearManualFacts();
 		await clearAutoResults();
 		await clearPersistentCaches();
-		return clearResetPermissions(previousOptions);
+		const permissionsCleared = await clearResetPermissions(previousOptions);
+		await publishExtensionResetCompleted();
+		return permissionsCleared;
 	})().finally(() => {
 		resetInFlight = null;
 	});

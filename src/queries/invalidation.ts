@@ -12,6 +12,16 @@ import type { SeerrMediaType } from "@/providers/seerr/types";
 import { PROVIDERS, type Provider } from "@/providers/types";
 import { queryKeys } from "@/queries/query-keys";
 
+function invalidateSupersededReads(
+	queryClient: QueryClient,
+	queryKey: QueryKey,
+): void {
+	// Invalidation alone can reuse a pending first fetch. Cancel synchronously
+	// before starting the refetch, including for queries without observers.
+	void queryClient.cancelQueries({ queryKey });
+	void queryClient.invalidateQueries({ queryKey });
+}
+
 export function invalidateAfterMappingChange(
 	queryClient: QueryClient,
 	input: { provider: Provider; source: SourceIdentity },
@@ -23,18 +33,20 @@ export function invalidateAfterMappingChange(
 	queryClient.invalidateQueries({
 		queryKey: queryKeys.mappingIdentitiesRoot(),
 	});
-	queryClient.invalidateQueries({
-		queryKey: queryKeys.mappingInspectionItem(input.provider, input.source),
-	});
+	invalidateSupersededReads(queryClient, [
+		...queryKeys.mappingInspectionRoot(),
+		input.provider,
+	]);
 	queryClient.invalidateQueries({
 		queryKey: queryKeys.providerLookupRoot(input.provider),
 	});
 
 	if (input.provider === "radarr") {
 		queryClient.invalidateQueries({ queryKey: queryKeys.seerrTargetsRoot() });
-		queryClient.invalidateQueries({
-			queryKey: queryKeys.seerrLinkedAniListEntriesRoot(),
-		});
+		invalidateSupersededReads(
+			queryClient,
+			queryKeys.seerrLinkedAniListEntriesRoot(),
+		);
 	}
 }
 
@@ -46,11 +58,15 @@ export function invalidateAfterMappingsRevision(
 		invalidateAfterScopedMappingsRevision(queryClient, anilistIds);
 		return;
 	}
+	void queryClient.cancelQueries({
+		queryKey: queryKeys.mappingInspectionRoot(),
+	});
 	queryClient.invalidateQueries({ queryKey: queryKeys.mappingRoot() });
 	queryClient.invalidateQueries({ queryKey: queryKeys.seerrTargetsRoot() });
-	queryClient.invalidateQueries({
-		queryKey: queryKeys.seerrLinkedAniListEntriesRoot(),
-	});
+	invalidateSupersededReads(
+		queryClient,
+		queryKeys.seerrLinkedAniListEntriesRoot(),
+	);
 	for (const provider of PROVIDERS) {
 		queryClient.invalidateQueries({
 			queryKey: queryKeys.providerMediaStatusRoot(provider),
@@ -85,10 +101,8 @@ function invalidateAfterScopedMappingsRevision(
 		queryClient.invalidateQueries({ queryKey: queryKeys.mappingIdentity(id) });
 	}
 	queryClient.invalidateQueries({ queryKey: queryKeys.mappings() });
-	queryClient.invalidateQueries({
-		queryKey: queryKeys.mappingInspectionRoot(),
-		predicate: sourceKeyAt(4),
-	});
+	// Inspections can include other titles linked to the same Arr target.
+	invalidateSupersededReads(queryClient, queryKeys.mappingInspectionRoot());
 	queryClient.invalidateQueries({
 		queryKey: queryKeys.seerrTargetsRoot(),
 		predicate: ({ queryKey }) => {
@@ -99,9 +113,10 @@ function invalidateAfterScopedMappingsRevision(
 			);
 		},
 	});
-	queryClient.invalidateQueries({
-		queryKey: queryKeys.seerrLinkedAniListEntriesRoot(),
-	});
+	invalidateSupersededReads(
+		queryClient,
+		queryKeys.seerrLinkedAniListEntriesRoot(),
+	);
 	for (const provider of PROVIDERS) {
 		queryClient.invalidateQueries({
 			queryKey: queryKeys.providerMediaStatusRoot(provider),
@@ -167,4 +182,12 @@ export function resetAfterProviderConnectionChange(
 		queryKey: [...queryKeys.mappingInspectionRoot(), provider],
 	});
 	void queryClient.resetQueries({ queryKey: queryKeys.mappings() });
+}
+
+export function resetAfterExtensionReset(
+	queryClient: QueryClient,
+): Promise<void> {
+	// resetQueries cancels pending fetches, discards cached results and refetches
+	// only active observers, including when the cancelled fetch was their first.
+	return queryClient.resetQueries({ queryKey: queryKeys.all });
 }

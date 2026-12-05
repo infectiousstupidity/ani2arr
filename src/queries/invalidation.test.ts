@@ -1,11 +1,16 @@
 /** Critical React Query invalidation tests. */
 // src/queries/invalidation.test.ts
 
-import { QueryClient, type QueryKey } from "@tanstack/react-query";
-import { describe, expect, it } from "vitest";
+import {
+	QueryClient,
+	QueryObserver,
+	type QueryKey,
+} from "@tanstack/react-query";
+import { describe, expect, it, vi } from "vitest";
 import { parseAniListId } from "@/anilist/types";
 import { parseMyAnimeListId } from "@/myanimelist/types";
 import { parseTmdbId } from "@/providers/schemas";
+import { getMappingInspection } from "@/rpc/mapping-inspection";
 import {
 	invalidateAfterMappingChange,
 	invalidateAfterMappingsRevision,
@@ -232,7 +237,7 @@ describe("query invalidation", () => {
 				normalizeRadarrStatusRequest({ source: malCard }),
 			),
 			queryKeys.mappingInspection(
-				normalizeMappingInspectionRequest("sonarr", changed),
+				normalizeMappingInspectionRequest("sonarr", unchanged),
 			),
 		];
 		const unaffected = [
@@ -240,9 +245,6 @@ describe("query invalidation", () => {
 			queryKeys.providerMediaStatus(
 				"sonarr",
 				normalizeSonarrStatusRequest({ source: unchanged }),
-			),
-			queryKeys.mappingInspection(
-				normalizeMappingInspectionRequest("sonarr", unchanged),
 			),
 		];
 		seed(client, [...affected, ...unaffected]);
@@ -252,5 +254,81 @@ describe("query invalidation", () => {
 		for (const key of affected) expect(isInvalidated(client, key)).toBe(true);
 		for (const key of unaffected)
 			expect(isInvalidated(client, key)).toBe(false);
+	});
+
+	it("updates an unchanged title's Arr inspection when a changed card links to its target", async () => {
+		const client = createClient();
+		const changed = { source: "anilist", id: aid(1) } as const;
+		const inspected = { source: "anilist", id: aid(2) } as const;
+		const request = normalizeMappingInspectionRequest("radarr", inspected);
+		const inspectionKey = queryKeys.mappingInspection(request);
+		const target = tmdb(100);
+		let linkedIds = [inspected.id];
+		const readInspection = () =>
+			getMappingInspection(request, {
+				mappingService: {
+					getMapping: async () => ({
+						kind: "mapped",
+						providerId: target,
+						source: "auto",
+					}),
+					getLinkedAniListIds: async (_provider, providerId) =>
+						providerId === target ? linkedIds : [],
+				},
+				anilistMetadataStore: { getMetadata: async () => ({ metadata: [] }) },
+			});
+		const changedCard = vi.fn(async () => linkedIds.includes(changed.id));
+		const unchangedCard = vi.fn(async () => true);
+		const changedKey = queryKeys.providerMediaStatus(
+			"radarr",
+			normalizeRadarrStatusRequest({ source: changed }),
+		);
+		const unchangedKey = queryKeys.providerMediaStatus(
+			"radarr",
+			normalizeRadarrStatusRequest({ source: inspected }),
+		);
+		const inspection = await client.fetchQuery({
+			queryKey: inspectionKey,
+			queryFn: readInspection,
+		});
+		expect(
+			inspection.linkedAniListEntries.map(({ anilistId }) => anilistId),
+		).toEqual([inspected.id]);
+		client.setQueryData(changedKey, false);
+		client.setQueryData(unchangedKey, true);
+		const stops = [
+			new QueryObserver(client, {
+				queryKey: inspectionKey,
+				queryFn: readInspection,
+				staleTime: Infinity,
+			}).subscribe(() => {}),
+			new QueryObserver(client, {
+				queryKey: changedKey,
+				queryFn: changedCard,
+				staleTime: Infinity,
+			}).subscribe(() => {}),
+			new QueryObserver(client, {
+				queryKey: unchangedKey,
+				queryFn: unchangedCard,
+				staleTime: Infinity,
+			}).subscribe(() => {}),
+		];
+		try {
+			linkedIds = [changed.id, inspected.id];
+			invalidateAfterMappingsRevision(client, [changed.id]);
+			await vi.waitFor(() => {
+				expect(
+					client
+						.getQueryData<typeof inspection>(inspectionKey)
+						?.linkedAniListEntries.map(({ anilistId }) => anilistId),
+				).toEqual(linkedIds);
+				expect(client.getQueryData(changedKey)).toBe(true);
+			});
+			expect(changedCard).toHaveBeenCalledOnce();
+			expect(unchangedCard).not.toHaveBeenCalled();
+		} finally {
+			for (const stop of stops) stop();
+			client.clear();
+		}
 	});
 });

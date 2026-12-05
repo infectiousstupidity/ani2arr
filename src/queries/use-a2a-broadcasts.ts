@@ -9,18 +9,29 @@ import {
 	invalidateAfterMappingsRevision,
 	invalidateAfterProviderLibraryChange,
 	invalidateAfterSeerrRequest,
+	resetAfterExtensionReset,
 	resetAfterProviderConnectionChange,
 } from "@/queries/invalidation";
 import {
+	EXTENSION_RESET_COMPLETED_CHANGE_KEY,
 	MAPPINGS_REVISION_CHANGE_KEY,
 	PROVIDER_CONNECTION_REVISION_CHANGE_KEY,
 	RADARR_LIBRARY_REVISION_CHANGE_KEY,
-	readMappingsRevisionScope,
+	readMappingsRevision,
 	readProviderConnectionRevision,
 	readSeerrRequestRevisionScope,
 	SEERR_REQUEST_REVISION_CHANGE_KEY,
 	SONARR_LIBRARY_REVISION_CHANGE_KEY,
 } from "@/rpc/revision-signals";
+
+// Firefox can include unchanged values; removing a key is not a revision.
+function hasNewRevision(
+	change: { oldValue?: unknown; newValue?: unknown } | undefined,
+): boolean {
+	return (
+		typeof change?.newValue === "string" && change.newValue !== change.oldValue
+	);
+}
 
 export function useA2aBroadcasts(): void {
 	const queryClient = useQueryClient();
@@ -31,20 +42,24 @@ export function useA2aBroadcasts(): void {
 		>[0] = (changes, areaName) => {
 			if (areaName !== "local") return;
 
-			if (changes[SONARR_LIBRARY_REVISION_CHANGE_KEY]) {
+			if (hasNewRevision(changes[EXTENSION_RESET_COMPLETED_CHANGE_KEY])) {
+				void resetAfterExtensionReset(queryClient);
+				return;
+			}
+
+			if (hasNewRevision(changes[SONARR_LIBRARY_REVISION_CHANGE_KEY])) {
 				invalidateAfterProviderLibraryChange(queryClient, "sonarr");
 			}
 
-			if (changes[RADARR_LIBRARY_REVISION_CHANGE_KEY]) {
+			if (hasNewRevision(changes[RADARR_LIBRARY_REVISION_CHANGE_KEY])) {
 				invalidateAfterProviderLibraryChange(queryClient, "radarr");
 			}
 
-			const mappingsChange = changes[MAPPINGS_REVISION_CHANGE_KEY];
-			if (mappingsChange) {
-				invalidateAfterMappingsRevision(
-					queryClient,
-					readMappingsRevisionScope(mappingsChange.newValue),
-				);
+			const { oldValue, newValue } =
+				changes[MAPPINGS_REVISION_CHANGE_KEY] ?? {};
+			const mappings = readMappingsRevision(newValue);
+			if (mappings && mappings.id !== readMappingsRevision(oldValue)?.id) {
+				invalidateAfterMappingsRevision(queryClient, mappings.anilistIds);
 			}
 
 			const connectionChange = changes[PROVIDER_CONNECTION_REVISION_CHANGE_KEY];
@@ -61,7 +76,6 @@ export function useA2aBroadcasts(): void {
 
 			const seerrChange = changes[SEERR_REQUEST_REVISION_CHANGE_KEY];
 			const seerrRequest = readSeerrRequestRevisionScope(seerrChange?.newValue);
-			// Firefox can report unchanged values.
 			// The initiating client refreshes on RPC success, even if storage fails.
 			if (
 				seerrRequest &&

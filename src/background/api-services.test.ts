@@ -8,6 +8,7 @@ import { parseAniListId } from "@/anilist/types";
 import { parseTmdbId } from "@/providers/schemas";
 import {
 	bumpMappingsRevision,
+	EXTENSION_RESET_COMPLETED_CHANGE_KEY,
 	providerConnectionRevisionItem,
 } from "@/rpc/revision-signals";
 import { createDefaultExtensionOptions } from "@/settings/schema";
@@ -116,7 +117,8 @@ vi.mock("@/shared/cache/ttl-cache", () => ({
 	}),
 }));
 
-vi.mock("@/rpc/revision-signals", () => ({
+vi.mock("@/rpc/revision-signals", async (importOriginal) => ({
+	...(await importOriginal<typeof import("@/rpc/revision-signals")>()),
 	bumpMappingsRevision: vi.fn().mockResolvedValue("revision"),
 	bumpProviderLibraryRevision: vi.fn(),
 	providerConnectionRevisionItem: vi.fn(),
@@ -248,6 +250,9 @@ describe("api services", () => {
 		expect(clearAllTtlCachesMock).toHaveBeenCalledTimes(1);
 		expect(resetAllRevisionsMock).toHaveBeenCalledTimes(1);
 		expect(clearAutoResultsMock).not.toHaveBeenCalled();
+		expect(
+			await browser.storage.local.get(EXTENSION_RESET_COMPLETED_CHANGE_KEY),
+		).toEqual({});
 	});
 
 	it("clears auto mappings and reports success when permissions are already absent", async () => {
@@ -289,6 +294,11 @@ describe("api services", () => {
 				permissionsCleared: false,
 			});
 			expect(resetAllSettingsSnapshotMock).toHaveBeenCalledOnce();
+			expect(
+				await browser.storage.local.get(EXTENSION_RESET_COMPLETED_CHANGE_KEY),
+			).toEqual({
+				[EXTENSION_RESET_COMPLETED_CHANGE_KEY]: expect.any(String),
+			});
 			expect(browser.permissions.remove).toHaveBeenCalledTimes(2);
 			expect(browser.permissions.remove).toHaveBeenCalledWith({
 				origins: ["https://arr.example/*"],
@@ -298,6 +308,38 @@ describe("api services", () => {
 			});
 		},
 	);
+
+	it("waits for durable clears before publishing reset completion", async () => {
+		const started = Promise.withResolvers<void>();
+		const clear = Promise.withResolvers<void>();
+		clearAllTtlCachesMock.mockImplementationOnce(() => {
+			started.resolve();
+			return clear.promise;
+		});
+
+		const reset = maintenanceHandlers.resetExtensionState();
+		await started.promise;
+		expect(
+			await browser.storage.local.get(EXTENSION_RESET_COMPLETED_CHANGE_KEY),
+		).toEqual({});
+		clear.resolve();
+		await reset;
+		expect(
+			await browser.storage.local.get(EXTENSION_RESET_COMPLETED_CHANGE_KEY),
+		).toEqual({
+			[EXTENSION_RESET_COMPLETED_CHANGE_KEY]: expect.any(String),
+		});
+	});
+
+	it("does not publish reset completion when a durable clear fails", async () => {
+		const error = new Error("Cache clear failed");
+		clearAllTtlCachesMock.mockRejectedValueOnce(error);
+
+		await expect(maintenanceHandlers.resetExtensionState()).rejects.toBe(error);
+		expect(
+			await browser.storage.local.get(EXTENSION_RESET_COMPLETED_CHANGE_KEY),
+		).toEqual({});
+	});
 
 	it("does not broadcast an automatic mapping revision queued before reset", async () => {
 		vi.useFakeTimers();
