@@ -168,47 +168,73 @@ describe("Arr edit workflows", () => {
 		},
 	);
 
-	it("reports Sonarr partial success when monitoring fails after update", async () => {
-		const existingSeries = createSeries();
-		const client = {
-			findSeriesByTvdbId: vi.fn(async () => existingSeries),
-			getSeriesById: vi.fn(async () => existingSeries),
-			getSeriesFolderName: vi.fn(),
-			getTags: vi.fn(async () => []),
-			createTag: vi.fn(),
-			updateSeries: vi.fn(async () => existingSeries),
-			setSeriesMonitorMode: vi.fn(async () => {
-				throw new Error("Season pass failed");
-			}),
-		};
+	it.each([
+		{
+			step: "monitoringAction",
+			userMessage:
+				"The series was updated, but Sonarr could not apply the monitoring action.",
+		},
+		{
+			step: "readback",
+			userMessage:
+				"The series and monitoring changes were saved, but Sonarr could not reload the series.",
+		},
+	])(
+		"distinguishes Sonarr $step failure after saving the edit",
+		async ({ step, userMessage }) => {
+			const existingSeries = createSeries();
+			const updatedSeries = {
+				...existingSeries,
+				qualityProfileId: updatedQualityProfileId,
+			};
+			const client = {
+				findSeriesByTvdbId: vi.fn(async () => existingSeries),
+				getSeriesById: vi
+					.fn()
+					.mockResolvedValueOnce(existingSeries)
+					.mockRejectedValue(new Error("Readback failed")),
+				updateSeries: vi.fn(async () => updatedSeries),
+				setSeriesMonitorMode: vi.fn(async () => {
+					if (step === "monitoringAction")
+						throw new Error("Season pass failed");
+				}),
+			};
 
-		await expect(
-			updateSonarrSeries(
-				{
-					tvdbId,
-					title: "Example Series",
-					form: {
-						rootFolderPath: "/series",
-						qualityProfileId,
-						tags: [],
-						freeformTags: [],
+			await expect(
+				updateSonarrSeries(
+					{
+						tvdbId,
+						title: existingSeries.title,
+						form: {
+							qualityProfileId: updatedQualityProfileId,
+							freeformTags: [],
+						},
+						monitoringAction: "all",
+						credentials,
 					},
-					monitoringAction: "all",
-					credentials,
-				},
-				{ client: client as unknown as SonarrClient },
-			),
-		).rejects.toMatchObject({
-			details: {
-				partialSuccess: true,
-				step: "monitoringAction",
-				seriesId: existingSeries.id,
-			},
-		});
+					{ client: client as unknown as SonarrClient },
+				),
+			).rejects.toMatchObject({
+				userMessage: expect.stringContaining(userMessage),
+				details: { partialSuccess: true, step, seriesId: existingSeries.id },
+			});
 
-		expect(client.updateSeries).toHaveBeenCalledOnce();
-		expect(client.getSeriesFolderName).not.toHaveBeenCalled();
-	});
+			expect(client.updateSeries).toHaveBeenCalledExactlyOnceWith(
+				existingSeries.id,
+				updatedSeries,
+				credentials,
+				{ moveFiles: false },
+			);
+			expect(client.setSeriesMonitorMode).toHaveBeenCalledExactlyOnceWith(
+				existingSeries.id,
+				"all",
+				credentials,
+			);
+			expect(client.getSeriesById).toHaveBeenCalledTimes(
+				step === "readback" ? 2 : 1,
+			);
+		},
+	);
 
 	it.each([
 		{ root: undefined, path: "/movies /Anime/Example Movie/", move: false },
