@@ -12,6 +12,10 @@ import {
 	stripRadarrFormStateForDefaults,
 } from "@/providers/radarr/form-state";
 import type { SeerrConnection } from "@/providers/seerr/types";
+import {
+	sameProviderCredentials,
+	sameSeerrConnection,
+} from "@/providers/settings/provider-connection.validation";
 import type { Provider, ProviderCredentials } from "@/providers/types";
 import { normalizeProviderConnectionInput } from "./provider-config";
 import {
@@ -201,11 +205,26 @@ async function syncPublicConnectionStatus(
 
 async function writeConnectionState(
 	connections: PrivateConnections,
+	signal?: { key: `local:${string}`; value: unknown },
 ): Promise<void> {
+	const current = await getPublicOptionsSnapshot();
+	const projected = withConnectionStatus(current, connections);
+	// Credentials, their public projection and the connection event must become
+	// visible together. WXT batches these local items into one storage write.
 	extensionOptionsCache.clear();
-	await privateConnectionsStorage.setValue(connections);
+	await storage.setItems([
+		{ item: privateConnectionsStorage, value: connections },
+		...(hasMatchingConnectionStatus(current, projected)
+			? []
+			: [
+					{
+						item: publicOptions,
+						value: preparePublicOptionsForStorage(projected),
+					},
+				]),
+		...(signal ? [signal] : []),
+	]);
 	extensionOptionsCache.clear();
-	await syncPublicConnectionStatus(connections);
 }
 
 let connectionWrites: Promise<void> = Promise.resolve();
@@ -221,32 +240,47 @@ function enqueueConnectionWrite<T>(write: () => Promise<T>): Promise<T> {
 	return next;
 }
 
-async function updateProviderConnection(
-	provider: Provider,
-	credentials: ProviderCredentials,
-): Promise<void> {
-	await enqueueConnectionWrite(async () => {
-		const current = parsePrivateConnections(
-			await privateConnectionsStorage.getValue(),
-		);
-		await writeConnectionState({
-			...current,
-			[provider]: credentials,
-		});
-	});
-}
+type CommitConnectionChange<T> = (
+	previous: T,
+	next: T,
+	persist: (signal: {
+		key: `local:${string}`;
+		value: unknown;
+	}) => Promise<void>,
+) => Promise<void>;
 
-async function updateSeerrConnection(
-	connection: SeerrConnection,
+async function updateConnection<K extends keyof PrivateConnections>(
+	provider: K,
+	connection: PrivateConnections[K],
+	sameConnection: (
+		left: PrivateConnections[K],
+		right: PrivateConnections[K],
+	) => boolean,
+	workflow: {
+		commitChange: CommitConnectionChange<PrivateConnections[K]> | undefined;
+		isCurrent: (() => boolean) | undefined;
+	},
 ): Promise<void> {
+	const { commitChange, isCurrent } = workflow;
 	await enqueueConnectionWrite(async () => {
 		const current = parsePrivateConnections(
 			await privateConnectionsStorage.getValue(),
 		);
-		await writeConnectionState({
-			...current,
-			seerr: connection,
-		});
+		if (isCurrent && !isCurrent()) {
+			throw new Error("Connection save interrupted by extension reset.");
+		}
+		const previous = current[provider];
+		const connections = { ...current, [provider]: connection };
+		if (!sameConnection(previous, connection) && commitChange) {
+			await commitChange(previous, connection, (signal) =>
+				writeConnectionState(connections, signal),
+			);
+		} else if (JSON.stringify(previous) === JSON.stringify(connection)) {
+			await syncPublicConnectionStatus(current);
+		} else {
+			// Seerr profile metadata can change without changing the account.
+			await writeConnectionState(connections);
+		}
 	});
 }
 
@@ -413,6 +447,8 @@ export async function updatePublicOptions(
 export async function saveProviderConnectionSnapshot(
 	provider: Provider,
 	credentials: ProviderCredentials | null,
+	commitChange?: CommitConnectionChange<ProviderCredentials>,
+	isCurrent?: () => boolean,
 ): Promise<ExtensionOptions> {
 	const normalized = credentials
 		? normalizeProviderConnectionInput(credentials, provider)
@@ -420,12 +456,17 @@ export async function saveProviderConnectionSnapshot(
 	const connection = normalized
 		? { url: normalized.url, apiKey: normalized.apiKey }
 		: createDefaultProviderConnection();
-	await updateProviderConnection(provider, connection);
+	await updateConnection(provider, connection, sameProviderCredentials, {
+		commitChange,
+		isCurrent,
+	});
 	return getExtensionOptionsSnapshot();
 }
 
 export async function saveSeerrConnectionSnapshot(
 	connection: SeerrConnection | null,
+	commitChange?: CommitConnectionChange<SeerrConnection>,
+	isCurrent?: () => boolean,
 ): Promise<ExtensionOptions> {
 	const normalized = connection
 		? normalizeSeerrConnectionInput(connection)
@@ -433,7 +474,10 @@ export async function saveSeerrConnectionSnapshot(
 	const storedConnection = normalized
 		? toSeerrConnection(normalized)
 		: createDefaultPrivateConnections().seerr;
-	await updateSeerrConnection(storedConnection);
+	await updateConnection("seerr", storedConnection, sameSeerrConnection, {
+		commitChange,
+		isCurrent,
+	});
 	return getExtensionOptionsSnapshot();
 }
 

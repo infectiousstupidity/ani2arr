@@ -83,10 +83,10 @@ export interface Ani2arrApi {
 	): Promise<{ ok: true }>;
 	saveSeerrConnection(input: SaveSeerrConnectionInput): Promise<{ ok: true }>;
 	testSonarrConnection(
-		input: ProviderConnectionTestInput,
+		input?: ProviderConnectionTestInput,
 	): Promise<{ version: string }>;
 	testRadarrConnection(
-		input: ProviderConnectionTestInput,
+		input?: ProviderConnectionTestInput,
 	): Promise<{ version: string }>;
 	checkSeerrSession(
 		input: CheckSeerrSessionInput,

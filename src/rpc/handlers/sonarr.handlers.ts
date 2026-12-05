@@ -60,6 +60,7 @@ export const sonarrHandlers = {
 	},
 
 	async addToSonarr(input: AddSonarrInput) {
+		const isCurrent = sonarrLibrary.captureCacheGuard();
 		const { credentials, options } = await requireProviderConfig("sonarr");
 		const created = await addSonarrSeries(
 			{
@@ -71,16 +72,19 @@ export const sonarrHandlers = {
 			},
 			{ client: sonarrClient },
 		);
-		await maintainArrMutationCache("sonarr", () =>
-			sonarrLibrary.upsertSeriesSnapshot(
-				toSonarrSeriesSnapshot(created),
-				credentials,
-			),
-		);
+		if (isCurrent()) {
+			await maintainArrMutationCache("sonarr", () =>
+				sonarrLibrary.upsertSeriesSnapshot(
+					toSonarrSeriesSnapshot(created),
+					credentials,
+				),
+			);
+		}
 		return created;
 	},
 
 	async updateSonarrSeries(input: UpdateSonarrInput) {
+		const isCurrent = sonarrLibrary.captureCacheGuard();
 		const credentials = await requireProviderCredentials("sonarr");
 		let updated: Awaited<ReturnType<typeof updateSonarrSeriesProvider>>;
 		try {
@@ -98,17 +102,19 @@ export const sonarrHandlers = {
 			);
 		} catch (error) {
 			const normalized = normalizeError(error);
-			if (normalized.details?.partialSuccess === true) {
+			if (isCurrent() && normalized.details?.partialSuccess === true) {
 				scheduleLibraryRefresh("sonarr");
 			}
 			throw normalized;
 		}
-		await maintainArrMutationCache("sonarr", () =>
-			sonarrLibrary.upsertSeriesSnapshot(
-				toSonarrSeriesSnapshot(updated),
-				credentials,
-			),
-		);
+		if (isCurrent()) {
+			await maintainArrMutationCache("sonarr", () =>
+				sonarrLibrary.upsertSeriesSnapshot(
+					toSonarrSeriesSnapshot(updated),
+					credentials,
+				),
+			);
+		}
 		return updated;
 	},
 

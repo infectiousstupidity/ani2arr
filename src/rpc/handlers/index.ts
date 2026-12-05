@@ -43,8 +43,14 @@ export function createApiHandlers(
 	return {
 		...anilistHandlers,
 		...myAnimeListHandlers,
-		testSonarrConnection: providerHandlers.testSonarrConnection,
-		testRadarrConnection: providerHandlers.testRadarrConnection,
+		testSonarrConnection: afterSettings(
+			providerHandlers.testSonarrConnection,
+			(input) => input === undefined,
+		),
+		testRadarrConnection: afterSettings(
+			providerHandlers.testRadarrConnection,
+			(input) => input === undefined,
+		),
 		checkSeerrSession: providerHandlers.checkSeerrSession,
 		testSeerrApiKeyConnection: providerHandlers.testSeerrApiKeyConnection,
 

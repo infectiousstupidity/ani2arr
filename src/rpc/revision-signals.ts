@@ -11,6 +11,7 @@ const REVISION_SIGNAL_KEYS = {
 	sonarrLibrary: "sonarrLibraryRevision",
 	radarrLibrary: "radarrLibraryRevision",
 	seerrRequest: "seerrRequestRevision",
+	providerConnection: "providerConnectionRevision",
 } as const;
 
 export const MAPPINGS_REVISION_CHANGE_KEY = REVISION_SIGNAL_KEYS.mappings;
@@ -21,6 +22,29 @@ export const RADARR_LIBRARY_REVISION_CHANGE_KEY =
 
 export const SEERR_REQUEST_REVISION_CHANGE_KEY =
 	REVISION_SIGNAL_KEYS.seerrRequest;
+
+export const PROVIDER_CONNECTION_REVISION_CHANGE_KEY =
+	REVISION_SIGNAL_KEYS.providerConnection;
+
+export function providerConnectionRevisionItem(provider: Provider | "seerr") {
+	return {
+		key: `local:${PROVIDER_CONNECTION_REVISION_CHANGE_KEY}` as const,
+		value: { provider, id: crypto.randomUUID() },
+	};
+}
+
+export function readProviderConnectionRevision(
+	value: unknown,
+): { provider: Provider | "seerr"; id: string } | null {
+	if (value === null || typeof value !== "object") return null;
+	const { id, provider } = value as Record<string, unknown>;
+	if (
+		(provider !== "sonarr" && provider !== "radarr" && provider !== "seerr") ||
+		typeof id !== "string"
+	)
+		return null;
+	return { provider, id };
+}
 
 type SeerrRequestRevisionScope = {
 	mediaType: SeerrMediaType;

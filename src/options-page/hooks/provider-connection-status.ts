@@ -32,7 +32,6 @@ export function useStoredProviderConnectionStatus(options: {
 }): ProviderConnectionStatusView {
 	const connectionQuery = useProviderConnectionCheck({
 		provider: options.provider,
-		credentials: options.credentials,
 		enabled: options.isProviderConfigured && options.credentials !== null,
 	});
 

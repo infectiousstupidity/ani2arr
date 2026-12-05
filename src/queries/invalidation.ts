@@ -129,13 +129,15 @@ export function invalidateAfterProviderLibraryChange(
 export function invalidateAfterSeerrRequest(
 	queryClient: QueryClient,
 	input: { mediaType: SeerrMediaType; tmdbId: TmdbId },
-): void {
-	queryClient.invalidateQueries({
-		queryKey: queryKeys.seerrMediaStatusItem(input.mediaType, input.tmdbId),
-	});
-	queryClient.invalidateQueries({
-		queryKey: queryKeys.seerrMediaDetails(input),
-	});
+): Promise<unknown> {
+	return Promise.all([
+		queryClient.invalidateQueries({
+			queryKey: queryKeys.seerrMediaStatusItem(input.mediaType, input.tmdbId),
+		}),
+		queryClient.invalidateQueries({
+			queryKey: queryKeys.seerrMediaDetails(input),
+		}),
+	]);
 }
 
 export function invalidateAfterProviderMediaChange(
@@ -152,10 +154,17 @@ export function invalidateAfterProviderMediaChange(
 
 export function resetAfterProviderConnectionChange(
 	queryClient: QueryClient,
-	provider: Provider,
+	provider: Provider | "seerr",
 ): void {
-	queryClient.removeQueries({
-		queryKey: queryKeys.providerRoot(provider),
+	// Reset both discards previous data (including inactive queries) and refetches
+	// active observers. Invalidation alone retains old data and may reuse pending work.
+	if (provider === "seerr") {
+		void queryClient.resetQueries({ queryKey: queryKeys.seerrRoot() });
+		return;
+	}
+	void queryClient.resetQueries({ queryKey: queryKeys.providerRoot(provider) });
+	void queryClient.resetQueries({
+		queryKey: [...queryKeys.mappingInspectionRoot(), provider],
 	});
-	queryClient.invalidateQueries({ queryKey: queryKeys.mappings() });
+	void queryClient.resetQueries({ queryKey: queryKeys.mappings() });
 }

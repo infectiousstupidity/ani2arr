@@ -6,7 +6,10 @@ import { browser } from "wxt/browser";
 import { maintenanceHandlers } from "@/rpc/handlers/maintenance.handlers";
 import { parseAniListId } from "@/anilist/types";
 import { parseTmdbId } from "@/providers/schemas";
-import { bumpMappingsRevision } from "@/rpc/revision-signals";
+import {
+	bumpMappingsRevision,
+	providerConnectionRevisionItem,
+} from "@/rpc/revision-signals";
 import { createDefaultExtensionOptions } from "@/settings/schema";
 import { commitProviderConnection } from "./connection-workflows";
 import {
@@ -116,12 +119,14 @@ vi.mock("@/shared/cache/ttl-cache", () => ({
 vi.mock("@/rpc/revision-signals", () => ({
 	bumpMappingsRevision: vi.fn().mockResolvedValue("revision"),
 	bumpProviderLibraryRevision: vi.fn(),
+	providerConnectionRevisionItem: vi.fn(),
 	resetAllRevisions: resetAllRevisionsMock,
 }));
 
 describe("api services", () => {
 	beforeEach(() => {
 		vi.clearAllMocks();
+		saveProviderConnectionSnapshotMock.mockReset();
 
 		clearAutoResultsMock.mockImplementation(async () => {});
 		clearManualFactsMock.mockImplementation(async () => {});
@@ -312,27 +317,46 @@ describe("api services", () => {
 	});
 
 	it("does not save an Arr connection whose settings read straddles reset", async () => {
-		const options = createDefaultExtensionOptions();
-		const staleRead = Promise.withResolvers<typeof options>();
-		getExtensionOptionsSnapshotMock.mockReturnValueOnce(staleRead.promise);
+		const readStarted = Promise.withResolvers<void>();
+		const staleRead = Promise.withResolvers<void>();
+		const persist = vi.fn();
+		saveProviderConnectionSnapshotMock.mockImplementationOnce(
+			async (_provider, next, commitChange, isCurrent) => {
+				readStarted.resolve();
+				await staleRead.promise;
+				if (!isCurrent()) {
+					throw new Error("Connection save interrupted by extension reset.");
+				}
+				await commitChange({ url: "", apiKey: "" }, next, persist);
+			},
+		);
 		const save = commitProviderConnection("sonarr", {
 			url: "https://arr.example",
 			apiKey: "key",
 		});
-
-		await resetExtensionState();
-		staleRead.resolve(options);
-		await expect(save).rejects.toThrow(
+		const interrupted = expect(save).rejects.toThrow(
 			"Connection save interrupted by extension reset.",
 		);
-		expect(saveProviderConnectionSnapshotMock).not.toHaveBeenCalled();
+		await readStarted.promise;
+		await resetExtensionState();
+		staleRead.resolve();
+		await interrupted;
+		expect(persist).not.toHaveBeenCalled();
+		expect(providerConnectionRevisionItem).not.toHaveBeenCalled();
 	});
 
 	it("skips late refresh effects when reset interrupts connection warming", async () => {
 		const options = createDefaultExtensionOptions();
 		const credentials = { url: "https://arr.example", apiKey: "key" };
 		Object.assign(options.providers.sonarr, credentials);
-		saveProviderConnectionSnapshotMock.mockResolvedValue(options);
+		saveProviderConnectionSnapshotMock.mockImplementationOnce(
+			async (_provider, next, commitChange) => {
+				await commitChange({ url: "", apiKey: "" }, next, async () => {
+					getExtensionOptionsSnapshotMock.mockResolvedValue(options);
+				});
+				return options;
+			},
+		);
 		const started = Promise.withResolvers<void>();
 		const aliasConsolidation = Promise.withResolvers<void>();
 		refreshUpstreamMappingsMock.mockResolvedValueOnce(true);

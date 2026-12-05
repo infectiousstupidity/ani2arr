@@ -614,7 +614,9 @@ describe("Arr library cache contract", () => {
 
 			await harness.clear();
 			staleRefresh.resolve([harness.entity]);
-			await refresh;
+			await expect(refresh).rejects.toThrow(
+				"Library snapshot operation was superseded.",
+			);
 
 			expect(harness.cache.keys()).toEqual([]);
 			await expect(harness.getSnapshots(harness.credentials)).resolves.toEqual([

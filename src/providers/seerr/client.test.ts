@@ -457,6 +457,128 @@ describe("SeerrClient", () => {
 		expect(fetchMock).toHaveBeenCalledOnce();
 	});
 
+	it.each(["success", "failure"])(
+		"isolates a pending media %s across a same-URL API-key rotation",
+		async (outcome) => {
+			const oldResponse = Promise.withResolvers<Response>();
+			const newResponse = Promise.withResolvers<Response>();
+			fetchMock
+				.mockReturnValueOnce(oldResponse.promise)
+				.mockReturnValueOnce(newResponse.promise);
+			const client = createClient();
+			const input = {
+				mediaType: "movie" as const,
+				tmdbId: movieRequest.mediaId,
+			};
+			const next = {
+				...apiKeyConnection,
+				auth: { mode: "apiKey", apiKey: "next-key" },
+			} satisfies SeerrConnection;
+			const oldRead = client.getMediaStatus(input, apiKeyConnection);
+			const superseded = {
+				code: ErrorCode.CONFIGURATION_ERROR,
+				message: "Seerr read was superseded.",
+				details: {},
+			};
+			const oldRejection = expect(oldRead).rejects.toMatchObject(superseded);
+			await Promise.resolve();
+			expect(fetchMock).toHaveBeenCalledOnce();
+
+			client.clearMediaCache(next);
+			client.clearMediaCache(); // An ordinary clear must not reopen admission.
+			const newRead = client.getMediaDetails(input, next);
+			await expect(
+				client.getMediaDetails(input, apiKeyConnection),
+			).rejects.toMatchObject(superseded);
+			expect(fetchMock).toHaveBeenCalledTimes(2);
+			expect(
+				new Headers(fetchMock.mock.calls[1]?.[1]?.headers).get("X-Api-Key"),
+			).toBe("next-key");
+
+			oldResponse.resolve(
+				outcome === "success"
+					? Response.json({ id: 123, title: "Old movie" })
+					: createErrorResponse("Old private provider response", 500),
+			);
+			await oldRejection;
+			const sharedRead = client.getMediaStatus(input, next);
+			newResponse.resolve(
+				Response.json({
+					id: 123,
+					title: "New movie",
+					mediaInfo: { status: 5 },
+				}),
+			);
+			await expect(newRead).resolves.toMatchObject({
+				title: "New movie",
+				status: "available",
+			});
+			await expect(sharedRead).resolves.toEqual({
+				target: "available",
+				overall: "available",
+			});
+			expect(fetchMock).toHaveBeenCalledTimes(2);
+		},
+	);
+
+	it.each(["search", "settings"] as const)(
+		"supersedes pending %s reads without blocking explicit draft validation",
+		async (kind) => {
+			const response = Promise.withResolvers<Response>();
+			fetchMock
+				.mockReturnValueOnce(response.promise)
+				.mockResolvedValueOnce(createAccountResponse());
+			const client = createClient();
+			const read = () =>
+				kind === "search"
+					? client.searchMedia("movie", apiKeyConnection)
+					: client.getPublicSettings(apiKeyConnection);
+			const pending = read();
+			const superseded = { message: "Seerr read was superseded.", details: {} };
+			const rejection = expect(pending).rejects.toMatchObject(superseded);
+			await Promise.resolve();
+			expect(fetchMock).toHaveBeenCalledOnce();
+
+			client.clearMediaCache(null);
+			await expect(read()).rejects.toMatchObject(superseded);
+			expect(fetchMock).toHaveBeenCalledOnce();
+			response.resolve(
+				Response.json({ results: [], partialRequestsEnabled: false }),
+			);
+			await rejection;
+			await expect(
+				client.validateConnection(apiKeyConnection),
+			).resolves.toMatchObject({ account: { id: 1 } });
+		},
+	);
+
+	it("returns the old POST's success without deleting the new connection's media", async () => {
+		const postResponse = Promise.withResolvers<Response>();
+		fetchMock
+			.mockReturnValueOnce(postResponse.promise)
+			.mockResolvedValueOnce(Response.json({ id: 123, title: "New movie" }));
+		const client = createClient();
+		const input = { mediaType: "movie" as const, tmdbId: movieRequest.mediaId };
+		const next = {
+			...apiKeyConnection,
+			auth: { mode: "apiKey", apiKey: "next-key" },
+		} satisfies SeerrConnection;
+		const post = client.requestMedia(movieRequest, apiKeyConnection);
+		await Promise.resolve();
+		expect(fetchMock).toHaveBeenCalledOnce();
+
+		client.clearMediaCache(next);
+		await expect(client.getMediaDetails(input, next)).resolves.toMatchObject({
+			title: "New movie",
+		});
+		postResponse.resolve(Response.json({ id: 10, status: 1 }));
+		await expect(post).resolves.toEqual({ id: 10, status: 1 });
+		await expect(client.getMediaDetails(input, next)).resolves.toMatchObject({
+			title: "New movie",
+		});
+		expect(fetchMock).toHaveBeenCalledTimes(2);
+	});
+
 	it("reuses media within the five-minute TTL", async () => {
 		vi.useFakeTimers();
 		fetchMock.mockResolvedValueOnce(
