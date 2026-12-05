@@ -3,7 +3,10 @@
 
 import { readProviderErrorMessage } from "@/providers/provider-error";
 import type { TmdbId } from "@/providers/schemas";
-import { getProviderConnectionScope } from "@/providers/settings/provider-connection.validation";
+import {
+	sameSeerrConnection,
+	validateProviderConnectionUrl,
+} from "@/providers/settings/provider-connection.validation";
 import { ErrorCode, type ExtensionError } from "@/shared/errors/error.types";
 import { createError } from "@/shared/errors/error-utils";
 import { SEERR_XSRF_HEADER_NAME } from "./csrf-token";
@@ -45,6 +48,10 @@ export class SeerrClient {
 		}
 	>();
 
+	// Undefined means no admission filter has been installed; null blocks all reads.
+	private activeConnection: SeerrConnection | null | undefined;
+	private connectionGeneration = 0;
+
 	public constructor(options: {
 		hasUrlPermission: (url: string) => Promise<boolean>;
 		getCsrfToken?: (url: string) => Promise<string | null>;
@@ -83,6 +90,7 @@ export class SeerrClient {
 		payload: SeerrRequestPayload,
 		connection: SeerrConnection,
 	): Promise<SeerrMediaRequest> {
+		const generation = this.connectionGeneration;
 		if (connection.auth.mode === "session") {
 			await this.assertVerifiedSessionAccount(connection);
 		}
@@ -108,9 +116,17 @@ export class SeerrClient {
 				)) as SeerrMediaRequest;
 			},
 		);
-		this.mediaCache.delete(
-			getMediaCacheKey(connection, payload.mediaType, payload.mediaId),
-		);
+		if (
+			generation === this.connectionGeneration &&
+			this.isAdmittedConnection(connection)
+		) {
+			const key = getMediaCacheKey(
+				connection,
+				payload.mediaType,
+				payload.mediaId,
+			);
+			if (key !== null) this.mediaCache.delete(key);
+		}
 		return result;
 	}
 
@@ -118,42 +134,79 @@ export class SeerrClient {
 		query: string,
 		connection: SeerrConnection,
 	): Promise<SeerrSearchResult[]> {
-		const trimmed = query.trim();
-		if (!trimmed) return [];
+		return this.readForConnection(connection, async () => {
+			const trimmed = query.trim();
+			if (!trimmed) return [];
 
-		const qs = new URLSearchParams({ query: trimmed })
-			.toString()
-			.replaceAll("+", "%20")
-			.replaceAll("*", "%2A");
-		const json = await this.requestJson(`search?${qs}`, connection);
-		return readSeerrSearchResults(json);
+			const qs = new URLSearchParams({ query: trimmed })
+				.toString()
+				.replaceAll("+", "%20")
+				.replaceAll("*", "%2A");
+			const json = await this.requestJson(`search?${qs}`, connection);
+			return readSeerrSearchResults(json);
+		});
 	}
 
 	public async getMediaDetails(
 		input: Pick<SeerrMediaStatusInput, "mediaType" | "tmdbId">,
 		connection: SeerrConnection,
 	): Promise<SeerrMediaDetails> {
-		const media = await this.loadMedia(input, connection);
-		return readSeerrMediaDetails(media, input.mediaType);
+		return this.readForConnection(connection, async () => {
+			const media = await this.loadMedia(input, connection);
+			return readSeerrMediaDetails(media, input.mediaType);
+		});
 	}
 
 	public async getMediaStatus(
 		input: SeerrMediaStatusInput,
 		connection: SeerrConnection,
 	): Promise<SeerrStatusSummary> {
-		const media = await this.loadMedia(input, connection);
-		return readSeerrMediaStatus(media, input);
+		return this.readForConnection(connection, async () => {
+			const media = await this.loadMedia(input, connection);
+			return readSeerrMediaStatus(media, input);
+		});
 	}
 
-	public clearMediaCache(): void {
+	public clearMediaCache(nextConnection?: SeerrConnection | null): void {
+		if (nextConnection !== undefined) this.activeConnection = nextConnection;
+		this.connectionGeneration += 1;
 		this.mediaCache.clear();
 	}
 
 	public async getPublicSettings(
 		connection: SeerrConnection,
 	): Promise<SeerrPublicSettings> {
-		const settings = await this.requestJson("settings/public", connection);
-		return readSeerrPublicSettings(settings);
+		return this.readForConnection(connection, async () => {
+			const settings = await this.requestJson("settings/public", connection);
+			return readSeerrPublicSettings(settings);
+		});
+	}
+
+	private isAdmittedConnection(connection: SeerrConnection): boolean {
+		return (
+			this.activeConnection === undefined ||
+			sameSeerrConnection(this.activeConnection, connection)
+		);
+	}
+
+	private async readForConnection<T>(
+		connection: SeerrConnection,
+		read: () => Promise<T>,
+	): Promise<T> {
+		if (!this.isAdmittedConnection(connection)) throw createSupersededError();
+
+		const generation = this.connectionGeneration;
+		let result: T;
+		try {
+			result = await read();
+		} catch (error) {
+			// Do not expose the original failure from a superseded read.
+			if (generation !== this.connectionGeneration)
+				throw createSupersededError();
+			throw error;
+		}
+		if (generation !== this.connectionGeneration) throw createSupersededError();
+		return result;
 	}
 
 	private loadMedia(
@@ -161,6 +214,11 @@ export class SeerrClient {
 		connection: SeerrConnection,
 	): Promise<ReturnType<typeof projectSeerrMedia>> {
 		const key = getMediaCacheKey(connection, mediaType, tmdbId);
+		if (key === null) {
+			return this.requestJson(`${mediaType}/${tmdbId}`, connection).then(
+				projectSeerrMedia,
+			);
+		}
 		const cached = this.mediaCache.get(key);
 		if (cached && Date.now() < cached.expiresAt) return cached.promise;
 
@@ -291,8 +349,19 @@ function getMediaCacheKey(
 	connection: SeerrConnection,
 	mediaType: SeerrMediaType,
 	tmdbId: TmdbId,
-): string {
-	return `${connection.auth.mode}:${getProviderConnectionScope(connection)}:${mediaType}:${tmdbId}`;
+): string | null {
+	const url = validateProviderConnectionUrl(connection.url);
+	return url.ok
+		? `${connection.auth.mode}:${url.value}:${mediaType}:${tmdbId}`
+		: null;
+}
+
+function createSupersededError(): ExtensionError {
+	return createError(
+		ErrorCode.CONFIGURATION_ERROR,
+		"Seerr read was superseded.",
+		"Seerr connection changed. Please try again.",
+	);
 }
 
 function assertConfiguredConnection(connection: SeerrConnection): void {

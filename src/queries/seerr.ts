@@ -227,12 +227,8 @@ export const useRequestInSeerr = () => {
 					getOrCreateSeerrRequestOrigin(queryClient),
 				),
 			onSuccess: (_request, variables) => {
-				const statusRequest = normalizeSeerrMediaStatusRequest(variables);
-				queryClient.setQueryData(queryKeys.seerrMediaStatus(statusRequest), {
-					target: "pending",
-					overall: "pending",
-				} satisfies GetSeerrMediaStatusOutput);
-				invalidateAfterSeerrRequest(queryClient, variables);
+				// A successful request may have finished on the previous connection.
+				return invalidateAfterSeerrRequest(queryClient, variables);
 			},
 		},
 	);

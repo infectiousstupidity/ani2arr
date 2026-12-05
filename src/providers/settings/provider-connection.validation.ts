@@ -1,5 +1,7 @@
 /** Pure validation and normalization for provider connection credentials. */
-// src/providers/settings/provider-connection.validation.ts
+
+import type { SeerrConnection } from "../seerr/types";
+import type { ProviderCredentials } from "../types";
 
 export type ProviderConnectionResult<T> =
 	{ ok: true; value: T } | { ok: false; error: string };
@@ -78,12 +80,32 @@ export function validateProviderConnectionApiKey(
 	return { ok: true, value: trimmed };
 }
 
+export function sameProviderCredentials(
+	left: ProviderCredentials | null,
+	right: ProviderCredentials | null,
+): boolean {
+	return left?.url === right?.url && left?.apiKey === right?.apiKey;
+}
+
+export function sameSeerrConnection(
+	left: SeerrConnection | null,
+	right: SeerrConnection | null,
+): boolean {
+	if (!left || !right) return left === right;
+	if (left.url !== right.url) return false;
+	if (left.auth.mode === "apiKey") {
+		return (
+			right.auth.mode === "apiKey" && left.auth.apiKey === right.auth.apiKey
+		);
+	}
+	return (
+		right.auth.mode === "session" && left.account?.id === right.account?.id
+	);
+}
+
 export function getProviderConnectionScope(
 	credentials?: { url: string; apiKey?: string } | null,
 ): string {
-	const rawUrl = credentials?.url?.trim();
-	if (!rawUrl) return "configured";
-
-	const normalizedUrl = validateProviderConnectionUrl(rawUrl);
-	return normalizedUrl.ok ? normalizedUrl.value : rawUrl;
+	const normalizedUrl = validateProviderConnectionUrl(credentials?.url ?? "");
+	return normalizedUrl.ok ? normalizedUrl.value : "configured";
 }

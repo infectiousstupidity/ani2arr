@@ -22,12 +22,14 @@ const apiServicesMock = vi.hoisted(() => ({
 	},
 	radarrClient: { lookupMovies: vi.fn() },
 	radarrLibrary: {
+		captureCacheGuard: vi.fn(),
 		getMovieSnapshots: vi.fn(),
 		upsertMovieSnapshot: vi.fn(),
 	},
 	scheduleLibraryRefresh: vi.fn(),
 	sonarrClient: { lookupSeries: vi.fn() },
 	sonarrLibrary: {
+		captureCacheGuard: vi.fn(),
 		getSeriesSnapshots: vi.fn(),
 		upsertSeriesSnapshot: vi.fn(),
 	},
@@ -138,6 +140,8 @@ describe("Arr RPC handlers", () => {
 	beforeEach(() => {
 		vi.resetAllMocks();
 
+		apiServicesMock.sonarrLibrary.captureCacheGuard.mockReturnValue(() => true);
+		apiServicesMock.radarrLibrary.captureCacheGuard.mockReturnValue(() => true);
 		apiServicesMock.sonarrLibrary.upsertSeriesSnapshot.mockResolvedValue(true);
 		apiServicesMock.radarrLibrary.upsertMovieSnapshot.mockResolvedValue(true);
 	});

@@ -9,11 +9,14 @@ import {
 	invalidateAfterMappingsRevision,
 	invalidateAfterProviderLibraryChange,
 	invalidateAfterSeerrRequest,
+	resetAfterProviderConnectionChange,
 } from "@/queries/invalidation";
 import {
 	MAPPINGS_REVISION_CHANGE_KEY,
+	PROVIDER_CONNECTION_REVISION_CHANGE_KEY,
 	RADARR_LIBRARY_REVISION_CHANGE_KEY,
 	readMappingsRevisionScope,
+	readProviderConnectionRevision,
 	readSeerrRequestRevisionScope,
 	SEERR_REQUEST_REVISION_CHANGE_KEY,
 	SONARR_LIBRARY_REVISION_CHANGE_KEY,
@@ -42,6 +45,18 @@ export function useA2aBroadcasts(): void {
 					queryClient,
 					readMappingsRevisionScope(mappingsChange.newValue),
 				);
+			}
+
+			const connectionChange = changes[PROVIDER_CONNECTION_REVISION_CHANGE_KEY];
+			const connection = readProviderConnectionRevision(
+				connectionChange?.newValue,
+			);
+			if (
+				connection &&
+				connection.id !==
+					readProviderConnectionRevision(connectionChange?.oldValue)?.id
+			) {
+				resetAfterProviderConnectionChange(queryClient, connection.provider);
 			}
 
 			const seerrChange = changes[SEERR_REQUEST_REVISION_CHANGE_KEY];

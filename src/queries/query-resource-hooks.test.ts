@@ -217,7 +217,7 @@ describe("normalized query resource hooks", () => {
 		expect(mocks.api.getSeerrMediaStatus).toHaveBeenCalledWith(resource);
 	});
 
-	it("invalidates Seerr status after seeding a successful request", () => {
+	it("refetches Seerr status without seeding a late request result", () => {
 		const requested = {
 			mediaType: "tv",
 			tmdbId: tmdb(10),
@@ -229,9 +229,7 @@ describe("normalized query resource hooks", () => {
 		expect(mocks.queryClient.invalidateQueries).toHaveBeenCalledWith({
 			queryKey: queryKeys.seerrMediaStatusItem("tv", tmdb(10)),
 		});
-		expect(mocks.queryClient.setQueryData).toHaveBeenCalledBefore(
-			mocks.queryClient.invalidateQueries,
-		);
+		expect(mocks.queryClient.setQueryData).not.toHaveBeenCalled();
 	});
 
 	it("uses normalized search requests for keys and RPC", async () => {

@@ -58,6 +58,7 @@ export const radarrHandlers = {
 	},
 
 	async addToRadarr(input: AddRadarrInput) {
+		const isCurrent = radarrLibrary.captureCacheGuard();
 		const { credentials, options } = await requireProviderConfig("radarr");
 		const created = await addRadarrMovie(
 			{
@@ -68,16 +69,19 @@ export const radarrHandlers = {
 			},
 			{ client: radarrClient },
 		);
-		await maintainArrMutationCache("radarr", () =>
-			radarrLibrary.upsertMovieSnapshot(
-				toRadarrMovieSnapshot(created),
-				credentials,
-			),
-		);
+		if (isCurrent()) {
+			await maintainArrMutationCache("radarr", () =>
+				radarrLibrary.upsertMovieSnapshot(
+					toRadarrMovieSnapshot(created),
+					credentials,
+				),
+			);
+		}
 		return created;
 	},
 
 	async updateRadarrMovie(input: UpdateRadarrInput) {
+		const isCurrent = radarrLibrary.captureCacheGuard();
 		const credentials = await requireProviderCredentials("radarr");
 		const updated = await updateRadarrMovieProvider(
 			{
@@ -87,12 +91,14 @@ export const radarrHandlers = {
 			},
 			{ client: radarrClient },
 		);
-		await maintainArrMutationCache("radarr", () =>
-			radarrLibrary.upsertMovieSnapshot(
-				toRadarrMovieSnapshot(updated),
-				credentials,
-			),
-		);
+		if (isCurrent()) {
+			await maintainArrMutationCache("radarr", () =>
+				radarrLibrary.upsertMovieSnapshot(
+					toRadarrMovieSnapshot(updated),
+					credentials,
+				),
+			);
+		}
 		return updated;
 	},
 

@@ -8,9 +8,13 @@ import { act, useEffect } from "react";
 import { createRoot } from "react-dom/client";
 import { expect, it, vi } from "vitest";
 import { fakeBrowser } from "wxt/testing/fake-browser";
+import { storage } from "wxt/utils/storage";
 import { parseTmdbId } from "@/providers/schemas";
 import { seerrHandlers } from "@/rpc/handlers/seerr.handlers";
-import { SEERR_REQUEST_REVISION_CHANGE_KEY } from "@/rpc/revision-signals";
+import {
+	providerConnectionRevisionItem,
+	SEERR_REQUEST_REVISION_CHANGE_KEY,
+} from "@/rpc/revision-signals";
 import type { RequestInSeerrInput } from "@/rpc/types";
 import { normalizeSeerrMediaStatusRequest, queryKeys } from "./query-keys";
 import { useRequestInSeerr } from "./seerr";
@@ -147,6 +151,105 @@ it("refetches the requested media in both contexts without repeating the origin'
 		for (const { unsubscribe } of queries) unsubscribe();
 		origin.clear();
 		receiver.clear();
+	}
+});
+
+it("discards previous connection data and pending results in both contexts", async () => {
+	vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+	const activeKey = queryKeys.providerLookup("sonarr", { term: "active" });
+	const inactiveKey = queryKeys.providerLookup("sonarr", { term: "inactive" });
+	const unrelatedKeys = [
+		queryKeys.providerLookup("radarr", { term: "active" }),
+		queryKeys.seerrMediaDetails(input),
+	];
+	const oldRequest = Promise.withResolvers<string>();
+	const newRequest = Promise.withResolvers<string>();
+	const error = new Error("new connection failed");
+	const contexts = ["first tab", "second tab"].map((tab) => {
+		const client = new QueryClient();
+		client.setQueryData(activeKey, "previous account");
+		client.setQueryData(inactiveKey, "previous account");
+		const queryFn = vi
+			.fn(() => newRequest.promise)
+			.mockImplementationOnce(() => oldRequest.promise);
+		const active = new QueryObserver(client, {
+			queryKey: activeKey,
+			queryFn,
+			staleTime: Infinity,
+			retry: false,
+		});
+		const unrelatedQueryFn = vi.fn(async () => "unexpected refresh");
+		const unsubscribe = [active.subscribe(() => {})];
+		for (const queryKey of unrelatedKeys) {
+			client.setQueryData(queryKey, "unrelated account");
+			const observer = new QueryObserver(client, {
+				queryKey,
+				queryFn: unrelatedQueryFn,
+				staleTime: Infinity,
+			});
+			unsubscribe.push(observer.subscribe(() => {}));
+		}
+		return { tab, client, active, queryFn, unrelatedQueryFn, unsubscribe };
+	});
+	const root = createRoot(document.createElement("div"));
+	const mountContexts = () =>
+		root.render(
+			contexts.map(({ client, tab }) => (
+				<QueryClientProvider client={client} key={tab}>
+					<Receiver />
+				</QueryClientProvider>
+			)),
+		);
+	try {
+		await act(async () => mountContexts());
+		for (const { active, queryFn } of contexts) {
+			void active.refetch();
+			expect(queryFn).toHaveBeenCalledOnce();
+			expect(active.getCurrentResult().data).toBe("previous account");
+		}
+
+		await act(async () => {
+			await storage.setItems([providerConnectionRevisionItem("sonarr")]);
+		});
+		await vi.waitFor(() => {
+			for (const { client, active, queryFn } of contexts) {
+				expect(queryFn).toHaveBeenCalledTimes(2);
+				expect(active.getCurrentResult()).toMatchObject({
+					data: undefined,
+					fetchStatus: "fetching",
+				});
+				expect(client.getQueryData(inactiveKey)).toBeUndefined();
+			}
+		});
+
+		await act(async () => oldRequest.resolve("late previous-account response"));
+		for (const { active } of contexts) {
+			expect(active.getCurrentResult()).toMatchObject({
+				data: undefined,
+				fetchStatus: "fetching",
+			});
+		}
+
+		await act(async () => newRequest.reject(error));
+		await vi.waitFor(() => {
+			for (const { client, active, unrelatedQueryFn } of contexts) {
+				expect(active.getCurrentResult()).toMatchObject({
+					status: "error",
+					error,
+					data: undefined,
+				});
+				expect(unrelatedQueryFn).not.toHaveBeenCalled();
+				for (const queryKey of unrelatedKeys) {
+					expect(client.getQueryData(queryKey)).toBe("unrelated account");
+				}
+			}
+		});
+	} finally {
+		await act(async () => root.unmount());
+		for (const { client, unsubscribe } of contexts) {
+			for (const stop of unsubscribe) stop();
+			client.clear();
+		}
 	}
 });
 
