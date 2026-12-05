@@ -9,6 +9,7 @@ import { parseTmdbId, parseTvdbId } from "@/providers/schemas";
 import {
 	captureAutomaticWriteToken,
 	clearAutoResults,
+	getAutomaticLayerRecord,
 	setAutoResult,
 	setSeerrAutoResult,
 } from "./auto.store";
@@ -279,6 +280,114 @@ describe("MappingService", () => {
 		).resolves.toEqual(match);
 		expect(loadMyAnimeListMetadata).toHaveBeenCalledWith(source.id);
 	});
+
+	it.each(["sonarr", "radarr"] as const)(
+		"repairs split %s records on a linked MAL lookup",
+		async (provider) => {
+			const { service, source, anilistId, searchProviderCandidates } =
+				setupAutomaticMapping();
+			const otherProvider = provider === "sonarr" ? "radarr" : "sonarr";
+			const otherLane =
+				provider === "sonarr" ? "radarrTmdbMovie" : "sonarrTvdb";
+			const token = captureAutomaticWriteToken();
+			await setAutoResult(token, provider, anilistId, {
+				kind: "mapped",
+				providerId: 10,
+			});
+			await setAutoResult(token, provider, source, {
+				kind: "mapped",
+				providerId: 20,
+			});
+			await setAutoResult(token, otherProvider, source, {
+				kind: "mapped",
+				providerId: 30,
+			});
+			await setAutoResult(token, otherProvider, source, { kind: "unmapped" });
+			const canonical = { source: "anilist", id: anilistId } as const;
+			await setSeerrAutoResult(token, canonical, "movie", { kind: "unmapped" });
+			const tvTarget = {
+				mediaType: "tv" as const,
+				tmdbId: tmdb(40),
+				seasons: [2],
+			};
+			await setSeerrAutoResult(token, canonical, "tv", {
+				kind: "mapped",
+				target: tvTarget,
+			});
+			const before = await getAutomaticLayerRecord(source, anilistId);
+			expect(before?.attempts).toEqual({
+				[otherLane]: { expiresAt: expect.any(Number) },
+				seerrTmdbMovie: { expiresAt: expect.any(Number) },
+			});
+			await expect(
+				service.getMapping(provider, source, anilistId),
+			).resolves.toEqual({ kind: "unmapped", hadResolveAttempt: false });
+			searchProviderCandidates.mockResolvedValue([
+				{ providerId: 50, title: "New Match" },
+			]);
+			const match = {
+				kind: "mapped",
+				source: "auto",
+				providerId: 50,
+				matchedTitle: "New Match",
+			};
+
+			await expect(
+				service.resolveMapping(provider, source, anilistId, {
+					title: "New Match",
+				}),
+			).resolves.toEqual(match);
+			await expect(
+				service.getMapping(provider, source, anilistId),
+			).resolves.toEqual(match);
+			await expect(getAutomaticLayerRecord(source)).resolves.toBeNull();
+			await expect(getAutomaticLayerRecord(anilistId)).resolves.toMatchObject({
+				attempts: before?.attempts,
+			});
+			await expect(
+				service.getMapping(otherProvider, source, anilistId),
+			).resolves.toMatchObject({
+				kind: "mapped",
+				source: "auto",
+				providerId: 30,
+			});
+			await expect(
+				service.getSeerrTarget(source, "tv", anilistId),
+			).resolves.toMatchObject(tvTarget);
+		},
+	);
+
+	it.each(["sonarr", "radarr"] as const)(
+		"protects a %s slot accepted on the MAL alias during a linked search",
+		async (provider) => {
+			const { service, source, anilistId, searchProviderCandidates } =
+				setupAutomaticMapping();
+			const search = createDeferred<void>();
+			searchProviderCandidates.mockImplementation(async () => {
+				await search.promise;
+				return [{ providerId: 10, title: "Late Match" }];
+			});
+			const pending = service.resolveMapping(provider, source, anilistId, {
+				title: "Late Match",
+			});
+			await vi.waitFor(() =>
+				expect(searchProviderCandidates).toHaveBeenCalledOnce(),
+			);
+			await setAutoResult(captureAutomaticWriteToken(), provider, source, {
+				kind: "mapped",
+				providerId: 20,
+				matchedTitle: "Accepted Match",
+			});
+			search.resolve();
+
+			await expect(pending).resolves.toEqual({
+				kind: "mapped",
+				source: "auto",
+				providerId: 20,
+				matchedTitle: "Accepted Match",
+			});
+		},
+	);
 
 	it("returns a manual mapping saved during automatic resolution", async () => {
 		const source = { source: "anilist", id: aid(2) } as const;

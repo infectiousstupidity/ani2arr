@@ -11,7 +11,7 @@ import {
 import type { MyAnimeListId } from "@/myanimelist/types";
 import type { Provider } from "@/providers/types";
 import { setAutoResult, type AutomaticWriteToken } from "../auto.store";
-import { type SourceIdentity, storageIdentity } from "../source-identity";
+import type { SourceIdentity } from "../source-identity";
 import {
 	type ProviderCandidateSearch,
 	searchCandidate,
@@ -183,9 +183,9 @@ export function createAutomaticResolver(dependencies: {
 		return setAutoResult(
 			writeToken,
 			provider,
-			storageIdentity(identity, anilistId ?? undefined),
+			identity,
 			result,
-			undefined,
+			anilistId ?? undefined,
 			rejectedProviderIds,
 		);
 	};
