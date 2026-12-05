@@ -2,6 +2,7 @@
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { browser } from "wxt/browser";
+import { AniListMediaService } from "@/anilist/media.service";
 import { parseAniListId } from "@/anilist/types";
 import { parseMyAnimeListId } from "@/myanimelist/types";
 import { parseTmdbId, parseTvdbId } from "@/providers/schemas";
@@ -20,6 +21,7 @@ import {
 	setManualSeerrTarget,
 } from "./manual.store";
 import { MappingService } from "./mapping.service";
+import { createAutomaticResolver } from "./resolve/resolve";
 import { clearUpstreamMappings } from "./upstream.store";
 
 const aid = parseAniListId;
@@ -43,6 +45,45 @@ async function seedUpstream(records: Record<string, unknown>): Promise<void> {
 			fetchedAt: Date.now(),
 		},
 	});
+}
+
+function setupAutomaticMapping() {
+	const anilistId = aid(1);
+	const source = { source: "mal", id: mal(5114) } as const;
+	const anilistMedia = new AniListMediaService();
+	const fetchMedia = vi
+		.spyOn(anilistMedia, "fetchMediaWithRelations")
+		.mockResolvedValue({
+			id: anilistId,
+			format: null,
+			title: { english: "AniList Title" },
+			synonyms: [],
+		});
+	const loadMyAnimeListMetadata = vi
+		.fn<
+			Parameters<typeof createAutomaticResolver>[0]["loadMyAnimeListMetadata"]
+		>()
+		.mockResolvedValue(null);
+	const searchProviderCandidates = vi
+		.fn<
+			Parameters<typeof createAutomaticResolver>[0]["searchProviderCandidates"]
+		>()
+		.mockResolvedValue([]);
+	const service = new MappingService(
+		createAutomaticResolver({
+			anilistMedia,
+			loadMyAnimeListMetadata,
+			searchProviderCandidates,
+		}),
+	);
+	return {
+		service,
+		source,
+		anilistId,
+		fetchMedia,
+		loadMyAnimeListMetadata,
+		searchProviderCandidates,
+	};
 }
 
 describe("MappingService", () => {
@@ -132,6 +173,111 @@ describe("MappingService", () => {
 			providerId: tvdb(78_874),
 		});
 		expect(resolver).toHaveBeenCalledOnce();
+	});
+
+	it.each(["unlinked", "linked"])(
+		"retries a MAL lookup (%s) on the next ordinary request after Jikan recovers",
+		async (link) => {
+			const {
+				service,
+				source,
+				anilistId,
+				fetchMedia,
+				loadMyAnimeListMetadata,
+				searchProviderCandidates,
+			} = setupAutomaticMapping();
+			const linkedId = link === "linked" ? anilistId : null;
+			loadMyAnimeListMetadata
+				.mockRejectedValueOnce(new Error("Jikan returned 503"))
+				.mockResolvedValue({ titles: { english: "Jikan Title" } });
+			searchProviderCandidates.mockImplementation(async (_provider, title) =>
+				title === "Jikan Title" ? [{ providerId: 100, title }] : [],
+			);
+
+			const firstLookup = await service.resolveMapping(
+				"sonarr",
+				source,
+				linkedId,
+				{ title: "Page Title" },
+			);
+			if (linkedId !== null) {
+				expect(fetchMedia).toHaveBeenCalledWith(linkedId);
+				expect(searchProviderCandidates).toHaveBeenCalledWith(
+					"sonarr",
+					"AniList Title",
+				);
+			}
+
+			await expect(
+				service.resolveMapping("sonarr", source, linkedId, {
+					title: "Page Title",
+				}),
+			).resolves.toMatchObject({
+				kind: "mapped",
+				source: "auto",
+				providerId: 100,
+			});
+			expect(firstLookup).toEqual({
+				kind: "unmapped",
+				hadResolveAttempt: false,
+			});
+			expect(loadMyAnimeListMetadata).toHaveBeenCalledTimes(2);
+		},
+	);
+
+	it("caches a completed miss after MAL enrichment and linked AniList fallback", async () => {
+		const {
+			service,
+			source,
+			anilistId,
+			loadMyAnimeListMetadata,
+			searchProviderCandidates,
+		} = setupAutomaticMapping();
+		loadMyAnimeListMetadata.mockResolvedValue({
+			titles: { english: "Jikan Title" },
+		});
+		const miss = { kind: "unmapped", hadResolveAttempt: true };
+		await expect(
+			service.resolveMapping("sonarr", source, anilistId),
+		).resolves.toEqual(miss);
+		expect(searchProviderCandidates.mock.calls).toEqual([
+			["sonarr", "Jikan Title"],
+			["sonarr", "AniList Title"],
+		]);
+
+		await expect(
+			service.resolveMapping("sonarr", source, anilistId),
+		).resolves.toEqual(miss);
+		expect(loadMyAnimeListMetadata).toHaveBeenCalledOnce();
+		expect(searchProviderCandidates).toHaveBeenCalledTimes(2);
+	});
+
+	it("stores a linked AniList fallback match even when MAL enrichment fails", async () => {
+		const {
+			service,
+			source,
+			anilistId,
+			loadMyAnimeListMetadata,
+			searchProviderCandidates,
+		} = setupAutomaticMapping();
+		loadMyAnimeListMetadata.mockRejectedValue(new Error("Jikan returned 503"));
+		searchProviderCandidates.mockResolvedValue([
+			{ providerId: 200, title: "AniList Title" },
+		]);
+		const match = {
+			kind: "mapped",
+			source: "auto",
+			providerId: 200,
+			matchedTitle: "AniList Title",
+		};
+
+		await expect(
+			service.resolveMapping("sonarr", source, anilistId),
+		).resolves.toEqual(match);
+		await expect(
+			service.getMapping("sonarr", source, anilistId),
+		).resolves.toEqual(match);
+		expect(loadMyAnimeListMetadata).toHaveBeenCalledWith(source.id);
 	});
 
 	it("returns a manual mapping saved during automatic resolution", async () => {
