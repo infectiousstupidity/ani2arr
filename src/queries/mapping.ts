@@ -2,7 +2,6 @@
 // src/queries/mapping.ts
 
 import {
-	keepPreviousData,
 	useMutation,
 	useQueries,
 	useQuery,
@@ -22,7 +21,10 @@ import type {
 	SetMappingRejectedCandidateInput,
 	SetManualMappingInput,
 } from "@/rpc/types";
-import type { SourceIdentity } from "@/mapping/source-identity";
+import {
+	sourceIdentityKey,
+	type SourceIdentity,
+} from "@/mapping/source-identity";
 import type { ExtensionError } from "@/shared/errors/error.types";
 import type { Provider } from "@/providers/types";
 import { createBatchLoader } from "@/shared/utils/batch-loader";
@@ -160,19 +162,46 @@ export const useMappingIdentities = (
 	return { data, pendingIds };
 };
 
+// Cache each source independently so a failed append cannot erase earlier results.
+const sourceAniListIdLoader = createBatchLoader<
+	SourceIdentity,
+	AniListId | null
+>({
+	keyOf: sourceIdentityKey,
+	windowMs: 0,
+	loadMany: async (sources) => {
+		const ids = await getAni2arrApi().resolveAniListIdsForSources(sources);
+		return sources.map((source) => ids[sourceIdentityKey(source)] ?? null);
+	},
+});
+
 export const useSourceAniListIdMap = (
 	sources: readonly SourceIdentity[],
 	options?: { enabled?: boolean },
 ) => {
-	return useQuery<Record<string, AniListId | null>, ExtensionError>({
-		queryKey: queryKeys.sourceAniListIds(sources),
-		queryFn: () => getAni2arrApi().resolveAniListIdsForSources([...sources]),
-		enabled: (options?.enabled ?? true) && sources.length > 0,
-		// Keep resolved cards stable while a grown source list loads.
-		placeholderData: keepPreviousData,
-		staleTime: 10 * 60 * 1000,
-		gcTime: 60 * 60 * 1000,
-		refetchOnWindowFocus: false,
+	const uniqueSources = [
+		...new Map(sources.map((source) => [sourceIdentityKey(source), source])),
+	];
+	const enabled = options?.enabled ?? true;
+	return useQueries({
+		queries: uniqueSources.map(([, source]) => ({
+			queryKey: queryKeys.sourceAniListId(source),
+			queryFn: () => sourceAniListIdLoader.load(source),
+			enabled,
+			staleTime: 10 * 60 * 1000,
+			gcTime: 60 * 60 * 1000,
+			refetchOnWindowFocus: false,
+		})),
+		combine: (results) => {
+			const data: Record<string, AniListId | null> = {};
+			const pendingSources: Partial<Record<string, true>> = {};
+			for (const [index, result] of results.entries()) {
+				const [key] = uniqueSources[index]!;
+				if (result.data !== undefined) data[key] = result.data;
+				else if (enabled && result.isPending) pendingSources[key] = true;
+			}
+			return { data, pendingSources };
+		},
 	});
 };
 

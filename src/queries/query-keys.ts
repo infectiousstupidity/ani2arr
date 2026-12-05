@@ -253,13 +253,11 @@ export const queryKeys = {
 	mappingIdentitiesRoot: () => [...mappingRootKey(), "identities"] as const,
 	mappingIdentity: (id: AniListId) =>
 		[...mappingRootKey(), "identities", id] as const,
-	sourceAniListIds: (sources: readonly SourceIdentity[]) =>
+	sourceAniListId: (source: SourceIdentity) =>
 		[
 			...mappingRootKey(),
 			"sourceAniListIds",
-			[
-				...new Set(sources.map((source) => sourceIdentityKey(source))),
-			].toSorted(),
+			sourceIdentityKey(source),
 		] as const,
 	mappingInspectionRoot: () => [...mappingRootKey(), "inspection"] as const,
 	mappingInspectionItem: mappingInspectionItemKey,

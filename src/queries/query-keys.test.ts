@@ -44,18 +44,19 @@ describe("query keys", () => {
 
 		expect(malKey.slice(0, itemKey.length)).toEqual(itemKey);
 		expect(malKey).not.toEqual(anilistKey);
-		expect(
-			queryKeys.sourceAniListIds([
-				malSource,
-				{ source: "anilist", id: aid(21) },
-				malSource,
-			]),
-		).toEqual(
-			queryKeys.sourceAniListIds([
-				{ source: "anilist", id: aid(21) },
-				malSource,
-			]),
-		);
+	});
+
+	it("invalidates independent source lookups under the mapping root", () => {
+		const root = queryKeys.mappingRoot();
+		const malKey = queryKeys.sourceAniListId({ source: "mal", id: mal(5114) });
+		const anilistKey = queryKeys.sourceAniListId({
+			source: "anilist",
+			id: aid(5114),
+		});
+
+		expect(malKey.slice(0, root.length)).toEqual(root);
+		expect(anilistKey.slice(0, root.length)).toEqual(root);
+		expect(malKey).not.toEqual(anilistKey);
 	});
 
 	it("normalizes noisy Sonarr resolver input once for requests and keys", () => {

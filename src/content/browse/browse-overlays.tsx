@@ -127,34 +127,39 @@ export function BrowseOverlays({
 	return (
 		<>
 			<div ref={hostRef} />
-			{resolvedTargets.map((target) =>
-				createPortal(
+			{resolvedTargets.map((target) => {
+				const { anilistId, source } = target.parsed;
+				const routePending =
+					anilistId === undefined
+						? sourceAniListIds.pendingSources[sourceIdentityKey(source)] ===
+							true
+						: mappingIdentities.pendingIds.has(anilistId);
+				// Pending MAL identities have no safe provider actions, including setup.
+				if (source.source === "mal" && routePending) return null;
+
+				return createPortal(
 					<BrowseCardOverlay
 						parsed={target.parsed}
 						adapter={adapter}
 						publicOptions={publicOptions}
 						mappedIdentities={
-							target.parsed.anilistId === undefined
+							anilistId === undefined
 								? []
-								: (mappedIdentitiesById.get(target.parsed.anilistId) ?? [])
+								: (mappedIdentitiesById.get(anilistId) ?? [])
 						}
-
 						metadata={
-							target.parsed.anilistId === undefined
+							anilistId === undefined
 								? null
-								: (metadataById.get(target.parsed.anilistId) ?? null)
+								: (metadataById.get(anilistId) ?? null)
 						}
-						routePending={
-							target.parsed.anilistId !== undefined &&
-							mappingIdentities.pendingIds.has(target.parsed.anilistId)
-						}
+						routePending={routePending}
 						onOpenMediaModal={mediaModal.open}
 						tooltipContainer={null}
 					/>,
 					target.container,
 					target.key,
-				),
-			)}
+				);
+			})}
 			{mediaModal.state ? (
 				<MediaModal
 					key={`modal-${sourceIdentityKey(mediaModal.state.source)}`}
