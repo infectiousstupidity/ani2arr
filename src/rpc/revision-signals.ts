@@ -26,6 +26,11 @@ export const SEERR_REQUEST_REVISION_CHANGE_KEY =
 export const PROVIDER_CONNECTION_REVISION_CHANGE_KEY =
 	REVISION_SIGNAL_KEYS.providerConnection;
 
+export const EXTENSION_RESET_COMPLETED_CHANGE_KEY = "extensionResetCompleted";
+
+export const publishExtensionResetCompleted = (): Promise<string> =>
+	writeRevisionSignal(EXTENSION_RESET_COMPLETED_CHANGE_KEY);
+
 export function providerConnectionRevisionItem(provider: Provider | "seerr") {
 	return {
 		key: `local:${PROVIDER_CONNECTION_REVISION_CHANGE_KEY}` as const,
@@ -75,12 +80,20 @@ export const bumpMappingsRevision = async (
 	return id;
 };
 
-/** AniList IDs a mappings revision is limited to, or null when everything changed. */
-export function readMappingsRevisionScope(value: unknown): AniListId[] | null {
+export function readMappingsRevision(
+	value: unknown,
+): { id: string; anilistIds: AniListId[] | null } | null {
+	if (typeof value === "string") return { id: value, anilistIds: null };
 	if (value === null || typeof value !== "object") return null;
-	const { anilistIds } = value as { anilistIds?: unknown };
-	if (!Array.isArray(anilistIds) || !anilistIds.every(isAniListId)) return null;
-	return anilistIds;
+	const { id, anilistIds } = value as Record<string, unknown>;
+	if (typeof id !== "string") return null;
+	return {
+		id,
+		anilistIds:
+			Array.isArray(anilistIds) && anilistIds.every(isAniListId)
+				? anilistIds
+				: null,
+	};
 }
 
 export const bumpProviderLibraryRevision = (

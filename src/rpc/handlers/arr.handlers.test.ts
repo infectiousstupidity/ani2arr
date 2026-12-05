@@ -446,38 +446,42 @@ describe("Arr RPC handlers", () => {
 		},
 	);
 
-	it("refreshes Sonarr after a partial-success update failure", async () => {
-		const partialSuccessError = {
-			code: ErrorCode.API_ERROR,
-			message: "Update partly succeeded",
-			userMessage: "Update partly succeeded",
-			details: { partialSuccess: true },
-			timestamp: Date.now(),
-		};
+	it.each(["monitoringAction", "readback"])(
+		"requests one Sonarr reconciliation after a %s failure",
+		async (step) => {
+			const partialSuccessError = {
+				code: ErrorCode.API_ERROR,
+				message: "Update partly succeeded",
+				userMessage: "Update partly succeeded",
+				details: { partialSuccess: true, step },
+				timestamp: Date.now(),
+			};
 
-		providerConfigMock.requireProviderCredentials.mockResolvedValue(
-			credentials,
-		);
-		updateSonarrSeriesMock.mockRejectedValue(partialSuccessError);
+			providerConfigMock.requireProviderCredentials.mockResolvedValue(
+				credentials,
+			);
+			updateSonarrSeriesMock.mockRejectedValue(partialSuccessError);
 
-		await expect(
-			sonarrHandlers.updateSonarrSeries({
-				source: { source: "anilist", id: aid(100) },
-				tvdbId: tvdb(200),
-				title: "Updated Series",
-				form: sonarrForm,
-			}),
-		).rejects.toMatchObject({
-			code: ErrorCode.API_ERROR,
-			details: { partialSuccess: true },
-		});
+			await expect(
+				sonarrHandlers.updateSonarrSeries({
+					source: { source: "anilist", id: aid(100) },
+					tvdbId: tvdb(200),
+					title: "Updated Series",
+					form: sonarrForm,
+				}),
+			).rejects.toMatchObject({
+				code: ErrorCode.API_ERROR,
+				userMessage: partialSuccessError.userMessage,
+				details: { partialSuccess: true, step },
+			});
 
-		expect(apiServicesMock.scheduleLibraryRefresh).toHaveBeenCalledWith(
-			"sonarr",
-		);
-		expect(
-			apiServicesMock.sonarrLibrary.upsertSeriesSnapshot,
-		).not.toHaveBeenCalled();
-		expect(bumpProviderLibraryRevisionMock).not.toHaveBeenCalled();
-	});
+			expect(
+				apiServicesMock.scheduleLibraryRefresh,
+			).toHaveBeenCalledExactlyOnceWith("sonarr");
+			expect(
+				apiServicesMock.sonarrLibrary.upsertSeriesSnapshot,
+			).not.toHaveBeenCalled();
+			expect(bumpProviderLibraryRevisionMock).not.toHaveBeenCalled();
+		},
+	);
 });

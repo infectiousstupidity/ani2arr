@@ -117,7 +117,7 @@ describe("createAutomaticResolver", () => {
 				providerId: 450_000,
 				matchedTitle: "Kagurabachi",
 			},
-			undefined,
+			defaultAniListId,
 			[],
 		);
 	});
@@ -216,7 +216,7 @@ describe("createAutomaticResolver", () => {
 				providerId: 450_001,
 				matchedTitle: "Next Title",
 			},
-			undefined,
+			defaultAniListId,
 			[],
 		);
 	});
@@ -241,7 +241,7 @@ describe("createAutomaticResolver", () => {
 			{
 				kind: "unmapped",
 			},
-			undefined,
+			defaultAniListId,
 			[],
 		);
 	});
@@ -267,7 +267,7 @@ describe("createAutomaticResolver", () => {
 				providerId: 450_001,
 				matchedTitle: "Kagurabachi",
 			},
-			undefined,
+			defaultAniListId,
 			[450_000],
 		);
 	});
@@ -397,7 +397,7 @@ describe("createAutomaticResolver", () => {
 				providerId: 450_002,
 				matchedTitle: "Matching Prequel",
 			},
-			undefined,
+			defaultAniListId,
 			[],
 		);
 
@@ -414,7 +414,7 @@ describe("createAutomaticResolver", () => {
 			{
 				kind: "unmapped",
 			},
-			undefined,
+			defaultAniListId,
 			[],
 		);
 	});

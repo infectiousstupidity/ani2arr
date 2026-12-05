@@ -52,7 +52,7 @@ export class RadarrLibrary {
 		string,
 		{
 			promise: Promise<RadarrMovieSnapshot[]>;
-			latestMutation: RadarrMovieSnapshot[] | undefined;
+			mutations: Map<TmdbId, RadarrMovieSnapshot | null>;
 		}
 	>();
 	private cacheGeneration = 0;
@@ -126,9 +126,8 @@ export class RadarrLibrary {
 		const cacheKey = `${CACHE_KEY}:${scope}`;
 		let changed = false;
 		const refresh = {
-			latestMutation: undefined as RadarrMovieSnapshot[] | undefined,
-			promise: (async (): Promise<RadarrMovieSnapshot[]> => {
-				const cached = await this.cache.read(cacheKey);
+			mutations: new Map<TmdbId, RadarrMovieSnapshot | null>(),
+			promise: Promise.resolve().then(async () => {
 				this.assertCurrent(generation, credentials);
 				const result = await this.client
 					.getAllMovies(credentials)
@@ -146,14 +145,23 @@ export class RadarrLibrary {
 				this.assertCurrent(generation, credentials);
 				return this.cacheQueue.run(scope, async () => {
 					this.assertCurrent(generation, credentials);
-					// A mutation committed while the network request was pending.
-					if (refresh.latestMutation) {
-						return refresh.latestMutation;
-					}
+					const cached =
+						this.getUnexpiredMemory(scope) ?? (await this.cache.read(cacheKey));
+					this.assertCurrent(generation, credentials);
 
 					try {
 						if ("error" in result) throw result.error;
-						const { snapshots } = result;
+						let { snapshots } = result;
+						if (refresh.mutations.size > 0) {
+							const byId = new Map(
+								snapshots.map((item) => [item.tmdbId, item]),
+							);
+							for (const [id, snapshot] of refresh.mutations) {
+								if (snapshot) byId.set(id, snapshot);
+								else byId.delete(id);
+							}
+							snapshots = [...byId.values()];
+						}
 						const written = await this.writeSnapshots(
 							scope,
 							snapshots,
@@ -174,12 +182,22 @@ export class RadarrLibrary {
 							...CACHE_TTL.error,
 							meta: { lastErrorCode: normalized.code },
 						};
-						await this.writeSnapshots(scope, cached.value, ttl, generation);
+						await this.writeSnapshots(
+							scope,
+							cached.value,
+							ttl,
+							generation,
+						).catch((storageError: unknown) => {
+							logError(
+								normalizeError(storageError),
+								"RadarrLibrary:persistErrorTtl",
+							);
+						});
 						this.assertCurrent(generation, credentials);
 						return cached.value;
 					}
 				});
-			})(),
+			}),
 		};
 		this.refreshes.set(scope, refresh);
 
@@ -284,26 +302,14 @@ export class RadarrLibrary {
 		snapshot: RadarrMovieSnapshot,
 		credentials: ProviderCredentials,
 	): Promise<boolean> {
-		return this.mutateSnapshots(credentials, (current) => {
-			const index = current.findIndex(
-				(item) => item.tmdbId === snapshot.tmdbId,
-			);
-			if (index === -1) return [...current, snapshot];
-			if (JSON.stringify(current[index]) === JSON.stringify(snapshot)) {
-				return null;
-			}
-			return current.with(index, snapshot);
-		});
+		return this.mutateSnapshots(credentials, snapshot.tmdbId, snapshot);
 	}
 
 	public removeMovieSnapshot(
 		tmdbId: TmdbId,
 		credentials: ProviderCredentials,
 	): Promise<boolean> {
-		return this.mutateSnapshots(credentials, (current) => {
-			const next = current.filter((movie) => movie.tmdbId !== tmdbId);
-			return next.length === current.length ? null : next;
-		});
+		return this.mutateSnapshots(credentials, tmdbId, null);
 	}
 
 	public captureCacheGuard(): () => boolean {
@@ -337,9 +343,8 @@ export class RadarrLibrary {
 
 	private async mutateSnapshots(
 		credentials: ProviderCredentials,
-		update: (
-			current: readonly RadarrMovieSnapshot[],
-		) => RadarrMovieSnapshot[] | null,
+		id: TmdbId,
+		snapshot: RadarrMovieSnapshot | null,
 	): Promise<boolean> {
 		const generation = this.cacheGeneration;
 		if (!this.isCurrent(generation, credentials)) return false;
@@ -353,19 +358,30 @@ export class RadarrLibrary {
 			const cached =
 				this.getUnexpiredMemory(scope) ?? (await this.cache.read(cacheKey));
 			if (!cached || !this.isCurrent(generation, credentials)) return false;
-			const next = update(cached.value);
-			if (!next) return false;
+			const current = cached.value;
+			const index = current.findIndex((item) => item.tmdbId === id);
+			let next: RadarrMovieSnapshot[] | undefined;
+			if (snapshot) {
+				if (index === -1) next = [...current, snapshot];
+				else if (JSON.stringify(current[index]) !== JSON.stringify(snapshot)) {
+					next = current.with(index, snapshot);
+				}
+			} else if (index !== -1) {
+				next = current.filter((item) => item.tmdbId !== id);
+			}
 
-			const written = await this.writeSnapshots(
-				scope,
-				next,
-				CACHE_TTL.normal,
-				generation,
-			);
-			if (!written || !this.isCurrent(generation, credentials)) return false;
-			const refresh = this.refreshes.get(scope);
-			if (refresh) refresh.latestMutation = next;
-			return true;
+			if (next) {
+				const written = await this.writeSnapshots(
+					scope,
+					next,
+					CACHE_TTL.normal,
+					generation,
+				);
+				if (!written || !this.isCurrent(generation, credentials)) return false;
+			}
+			// Even a no-op against the cache may contradict the in-flight response.
+			this.refreshes.get(scope)?.mutations.set(id, snapshot);
+			return next !== undefined;
 		});
 		return changed && this.isCurrent(generation, credentials);
 	}

@@ -225,9 +225,12 @@ const MappingsPageContent = ({
 				) : null}
 			</SettingsSection>
 
-			{mediaModal.state ? (
-				<Suspense fallback={null}>
-					<MediaModal state={mediaModal.state} onClose={mediaModal.close} />
+			{mediaModal.launch ? (
+				<Suspense key={mediaModal.launch.key} fallback={null}>
+					<MediaModal
+						state={mediaModal.launch.state}
+						onClose={mediaModal.launch.close}
+					/>
 				</Suspense>
 			) : null}
 		</TooltipProvider>

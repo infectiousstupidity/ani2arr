@@ -4,6 +4,7 @@
 import { useCallback, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { getAni2arrApi } from "@/rpc";
+import { resetAfterExtensionReset } from "@/queries/invalidation";
 import { queryKeys } from "@/queries/query-keys";
 import { getUserErrorMessage } from "@/shared/errors/error-utils";
 import {
@@ -29,9 +30,10 @@ export function useResetExtensionState() {
 			const extensionOptions = createDefaultExtensionOptions();
 			const publicOptions = createDefaultPublicOptions();
 
+			const refresh = resetAfterExtensionReset(queryClient);
 			queryClient.setQueryData(queryKeys.options(), extensionOptions);
 			queryClient.setQueryData(queryKeys.publicOptions(), publicOptions);
-			await queryClient.invalidateQueries({ queryKey: queryKeys.all });
+			await refresh;
 
 			if (!permissionsCleared) {
 				setResetError(

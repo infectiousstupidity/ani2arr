@@ -46,9 +46,9 @@ type LibraryHarness = {
 	otherCacheKey: string;
 	providerId: number;
 	snapshot: SonarrSeriesSnapshot | RadarrMovieSnapshot;
-	otherSnapshot: unknown;
-	entity: unknown;
-	otherEntity: unknown;
+	otherSnapshot: SonarrSeriesSnapshot | RadarrMovieSnapshot;
+	entity: SonarrSeries | RadarrMovie;
+	otherEntity: SonarrSeries | RadarrMovie;
 	lookupEntity: unknown;
 	cache: MemoryCache;
 	fetchAll: AnyMock;
@@ -57,7 +57,7 @@ type LibraryHarness = {
 	onChanged: AnyMock;
 	getSnapshots(credentials: ProviderCredentials): Promise<unknown[]>;
 	refresh(credentials: ProviderCredentials): Promise<unknown[]>;
-	clear(): Promise<void>;
+	clear(nextCredentials?: ProviderCredentials): Promise<void>;
 	nonForcedStatus(): Promise<LibraryStatus>;
 	upsert(credentials?: ProviderCredentials): Promise<boolean>;
 	upsertOther(): Promise<boolean>;
@@ -158,7 +158,8 @@ function createSonarrHarness(): LibraryHarness {
 			library.getSeriesSnapshots(inputCredentials),
 		refresh: (inputCredentials) =>
 			library.refreshSeriesSnapshots(inputCredentials),
-		clear: () => library.clearSeriesSnapshotCache(),
+		clear: (nextCredentials) =>
+			library.clearSeriesSnapshotCache(nextCredentials),
 		nonForcedStatus: () =>
 			library.getSeriesLibraryStatusByTvdbId({
 				tvdbId: entity.tvdbId,
@@ -240,7 +241,8 @@ function createRadarrHarness(): LibraryHarness {
 			library.getMovieSnapshots(inputCredentials),
 		refresh: (inputCredentials) =>
 			library.refreshMovieSnapshots(inputCredentials),
-		clear: () => library.clearMovieSnapshotCache(),
+		clear: (nextCredentials) =>
+			library.clearMovieSnapshotCache(nextCredentials),
 		nonForcedStatus: () =>
 			library.getMovieLibraryStatusByTmdbId({
 				tmdbId: entity.tmdbId,
@@ -334,36 +336,99 @@ describe("Arr library cache contract", () => {
 			]);
 		});
 
-		it.each(["successful", "failed"])(
-			"keeps a newer upsert when a %s refresh finishes",
-			async (outcome) => {
+		it.each([
+			{ mutation: "upsert", present: true, changed: true },
+			{ mutation: "remove", present: true, changed: true },
+			{ mutation: "remove", present: false, changed: false },
+		])(
+			"reconciles $mutation (present: $present) with unrelated server changes",
+			async ({ mutation, present, changed }) => {
+				const harness = create();
+				const staleTitle = "Previous title";
+				await harness.cache.write(
+					harness.cacheKey,
+					[
+						...(present ? [{ ...harness.snapshot, title: staleTitle }] : []),
+						harness.otherSnapshot,
+					],
+					CACHE_TTL,
+				);
+				const started = createDeferred<void>();
+				const finish = createDeferred<unknown[]>();
+				harness.fetchAll.mockImplementation(() => {
+					started.resolve();
+					return finish.promise;
+				});
+
+				const refresh = harness.refresh(harness.credentials);
+				await started.promise;
+				const duplicate = harness.refresh(harness.credentials);
+				const mutate = mutation === "upsert" ? harness.upsert : harness.remove;
+				await expect(mutate()).resolves.toBe(changed);
+				const title = "Updated independently";
+				finish.resolve([
+					{ ...harness.entity, title: staleTitle },
+					{ ...harness.otherEntity, title },
+				]);
+
+				const expected = [
+					...(mutation === "upsert" ? [harness.snapshot] : []),
+					{ ...harness.otherSnapshot, title },
+				];
+				await expect(Promise.all([refresh, duplicate])).resolves.toEqual([
+					expected,
+					expected,
+				]);
+				expect(harness.cache.value(harness.cacheKey)).toEqual(expected);
+				await expect(
+					harness.getSnapshots(harness.credentials),
+				).resolves.toEqual(expected);
+				expect(harness.fetchAll).toHaveBeenCalledOnce();
+				expect(harness.onChanged).toHaveBeenCalledOnce();
+			},
+		);
+
+		it.each(["succeeds", "fails"])(
+			"falls back to the mutated baseline when refresh fails and persisting the error TTL %s",
+			async (persistence) => {
 				const harness = create();
 				await harness.cache.write(
 					harness.cacheKey,
 					[harness.snapshot],
 					CACHE_TTL,
 				);
-				await harness.getSnapshots(harness.credentials);
+				const write = vi.mocked(harness.cache.write);
+				write.mockClear();
 				const started = createDeferred<void>();
 				const finish = createDeferred<void>();
 				harness.fetchAll.mockImplementationOnce(async () => {
 					started.resolve();
 					await finish.promise;
-					if (outcome === "failed") throw new Error("unavailable");
-					return [harness.entity];
+					throw new Error("unavailable");
 				});
 
 				const refresh = harness.refresh(harness.credentials);
 				await started.promise;
 				await expect(harness.upsertOther()).resolves.toBe(true);
+				if (persistence === "fails") {
+					write.mockRejectedValueOnce(new Error("error TTL write unavailable"));
+				}
 				finish.resolve();
 				const expected = [harness.snapshot, harness.otherSnapshot];
 				await expect(refresh).resolves.toEqual(expected);
+				expect(write).toHaveBeenCalledTimes(2);
+				expect(write).toHaveBeenNthCalledWith(
+					2,
+					harness.cacheKey,
+					expected,
+					expect.objectContaining({ meta: { lastErrorCode: "UNKNOWN_ERROR" } }),
+				);
 				expect(harness.cache.value(harness.cacheKey)).toEqual(expected);
 				await expect(
 					harness.getSnapshots(harness.credentials),
 				).resolves.toEqual(expected);
-				expect(harness.cache.write).toHaveBeenCalledTimes(2);
+				expect(harness.fetchAll).toHaveBeenCalledOnce();
+				expect(harness.onChanged).not.toHaveBeenCalled();
 			},
 		);
 
@@ -601,7 +666,7 @@ describe("Arr library cache contract", () => {
 	);
 
 	it.each(libraryCases)(
-		"ignores a stale $name refresh completed after cache clear",
+		"fences a stale $name refresh and mutation after an API key rotation",
 		async ({ create }) => {
 			const harness = create();
 			const staleRefresh = createDeferred<unknown[]>();
@@ -620,14 +685,18 @@ describe("Arr library cache contract", () => {
 			const refresh = harness.refresh(harness.credentials);
 			await vi.waitFor(() => expect(harness.fetchAll).toHaveBeenCalledOnce());
 
-			await harness.clear();
+			await expect(harness.remove()).resolves.toBe(true);
+			const nextCredentials = { ...harness.credentials, apiKey: "new-key" };
+			await harness.clear(nextCredentials);
+			await expect(harness.upsert()).resolves.toBe(false);
 			staleRefresh.resolve([harness.entity]);
 			await expect(refresh).rejects.toThrow(
 				"Library snapshot operation was superseded.",
 			);
 
 			expect(harness.cache.keys()).toEqual([]);
-			await expect(harness.getSnapshots(harness.credentials)).resolves.toEqual([
+			expect(harness.onChanged).not.toHaveBeenCalled();
+			await expect(harness.getSnapshots(nextCredentials)).resolves.toEqual([
 				harness.otherSnapshot,
 			]);
 			expect(harness.fetchAll).toHaveBeenCalledTimes(2);
