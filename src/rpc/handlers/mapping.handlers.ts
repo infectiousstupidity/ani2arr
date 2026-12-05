@@ -69,22 +69,22 @@ type ProviderMetaSource = {
 	status?: string | null | undefined;
 } & ProviderRouteSlugSource;
 
-async function loadSonarrLibrary(): Promise<SonarrSeriesSnapshot[]> {
+async function loadSonarrLibrary(): Promise<SonarrSeriesSnapshot[] | null> {
 	const credentials = await getProviderConfig("sonarr");
 	if (!credentials) {
-		return [];
+		return null;
 	}
 
-	return sonarrLibrary.getSeriesSnapshots(credentials).catch(() => []);
+	return sonarrLibrary.getSeriesSnapshots(credentials).catch(() => null);
 }
 
-async function loadRadarrLibrary(): Promise<RadarrMovieSnapshot[]> {
+async function loadRadarrLibrary(): Promise<RadarrMovieSnapshot[] | null> {
 	const credentials = await getProviderConfig("radarr");
 	if (!credentials) {
-		return [];
+		return null;
 	}
 
-	return radarrLibrary.getMovieSnapshots(credentials).catch(() => []);
+	return radarrLibrary.getMovieSnapshots(credentials).catch(() => null);
 }
 
 function sonarrMeta(
@@ -120,7 +120,7 @@ function mappedRowStatus(isInLibrary: boolean | null): MappingListRowStatus {
 function rowStatus(
 	result: MappingResult,
 	isInLibrary: boolean | null,
-	existingTargetCount = 0,
+	existingTargetCount: number | null = 0,
 ): MappingListRowStatus {
 	switch (result.kind) {
 		case "mapped": {
@@ -130,6 +130,7 @@ function rowStatus(
 			return "suppressed";
 		}
 		case "ambiguous": {
+			if (existingTargetCount === null) return "unknown";
 			return existingTargetCount === 1 ? "in-library" : "needs-review";
 		}
 		case "unmapped": {
@@ -159,7 +160,7 @@ function composeRow(
 	isInLibrary: boolean | null,
 	aliasesByAniListId: ReadonlyMap<AniListId, SourceIdentity[]>,
 	options?: {
-		existingTargetCount?: number;
+		existingTargetCount?: number | null;
 		providerMeta?: MappingListProviderMeta;
 	},
 ): MappingListRow | null {
@@ -186,7 +187,7 @@ function composeMappedGroup(
 	records: readonly EffectiveMappingRecord[],
 	options: {
 		aliasesByAniListId: ReadonlyMap<AniListId, SourceIdentity[]>;
-		isInLibrary: boolean;
+		isInLibrary: boolean | null;
 		providerMeta?: MappingListProviderMeta;
 	},
 ): MappingListGroup {
@@ -216,12 +217,15 @@ function composeAmbiguousGroup(
 	record: EffectiveMappingRecord,
 	providerId: ProviderExternalId | null,
 	options: {
-		existingTargetCount: number;
+		existingTargetCount: number | null;
 		aliasesByAniListId: ReadonlyMap<AniListId, SourceIdentity[]>;
 		providerMeta?: MappingListProviderMeta;
 	},
 ): MappingListGroup | null {
-	const isInLibrary = options.existingTargetCount > 0;
+	const isInLibrary =
+		options.existingTargetCount === null
+			? null
+			: options.existingTargetCount > 0;
 	const row = composeRow(record, isInLibrary, options.aliasesByAniListId, {
 		existingTargetCount: options.existingTargetCount,
 		...(options.providerMeta ? { providerMeta: options.providerMeta } : {}),
@@ -260,11 +264,11 @@ function composeStandaloneGroup(
 
 function buildSonarrGroups(
 	records: readonly EffectiveMappingRecord[],
-	library: readonly SonarrSeriesSnapshot[],
+	library: readonly SonarrSeriesSnapshot[] | null,
 	aliasesByAniListId: ReadonlyMap<AniListId, SourceIdentity[]>,
 ): MappingListGroup[] {
 	const libraryByTvdbId = new Map(
-		library.map((series) => [Number(series.tvdbId), series] as const),
+		library?.map((series) => [Number(series.tvdbId), series] as const),
 	);
 	const groups = [...groupMappedRecords(records)].flatMap(
 		([rawProviderId, mappedRecords]) => {
@@ -276,7 +280,7 @@ function buildSonarrGroups(
 			return [
 				composeMappedGroup("sonarr", providerId, mappedRecords, {
 					aliasesByAniListId,
-					isInLibrary: libraryItem !== null,
+					isInLibrary: library === null ? null : libraryItem !== null,
 					...(providerMeta ? { providerMeta } : {}),
 				}),
 			];
@@ -299,7 +303,7 @@ function buildSonarrGroups(
 				record,
 				activeTarget?.providerId ?? null,
 				{
-					existingTargetCount: existingTargets.length,
+					existingTargetCount: library === null ? null : existingTargets.length,
 					aliasesByAniListId,
 					...(providerMeta ? { providerMeta } : {}),
 				},
@@ -317,11 +321,11 @@ function buildSonarrGroups(
 
 function buildRadarrGroups(
 	records: readonly EffectiveMappingRecord[],
-	library: readonly RadarrMovieSnapshot[],
+	library: readonly RadarrMovieSnapshot[] | null,
 	aliasesByAniListId: ReadonlyMap<AniListId, SourceIdentity[]>,
 ): MappingListGroup[] {
 	const libraryByTmdbId = new Map(
-		library.map((movie) => [Number(movie.tmdbId), movie] as const),
+		library?.map((movie) => [Number(movie.tmdbId), movie] as const),
 	);
 	const groups = [...groupMappedRecords(records)].flatMap(
 		([rawProviderId, mappedRecords]) => {
@@ -333,7 +337,7 @@ function buildRadarrGroups(
 			return [
 				composeMappedGroup("radarr", providerId, mappedRecords, {
 					aliasesByAniListId,
-					isInLibrary: libraryItem !== null,
+					isInLibrary: library === null ? null : libraryItem !== null,
 					...(providerMeta ? { providerMeta } : {}),
 				}),
 			];
@@ -356,7 +360,7 @@ function buildRadarrGroups(
 				record,
 				activeTarget?.providerId ?? null,
 				{
-					existingTargetCount: existingTargets.length,
+					existingTargetCount: library === null ? null : existingTargets.length,
 					aliasesByAniListId,
 					...(providerMeta ? { providerMeta } : {}),
 				},
