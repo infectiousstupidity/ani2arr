@@ -2,6 +2,7 @@
 // src/rpc/handlers/radarr.handlers.ts
 
 import {
+	captureResetGuard,
 	mappingService,
 	radarrClient,
 	radarrLibrary,
@@ -11,14 +12,10 @@ import {
 	requireProviderConfig,
 	requireProviderCredentials,
 } from "@/background/provider-config";
-import type { MappingResult } from "@/mapping/types";
 import { getUniqueAniListIdForSource } from "@/mapping/upstream.store";
 import { addRadarrMovie } from "@/providers/radarr/add";
 import { updateRadarrMovie as updateRadarrMovieProvider } from "@/providers/radarr/edit";
-import {
-	toRadarrMovieSnapshot,
-	type RadarrMovieLibraryStatus,
-} from "@/providers/radarr/library";
+import { toRadarrMovieSnapshot } from "@/providers/radarr/library";
 import { parseTmdbIdOrNull } from "@/providers/schemas";
 import type {
 	ProviderCredentials,
@@ -44,17 +41,60 @@ import {
 import { maintainArrMutationCache } from "./arr-mutation-cache";
 import { normalizeInputCredentials } from "./provider-credentials";
 
-type RadarrMappingResult =
-	| {
-			kind: "mapped";
-			mapping: Extract<MappingResult, { kind: "mapped" }>;
-			tmdbId: TmdbId;
-	  }
-	| { kind: "unmapped"; mapping: MappingResult };
-
 export const radarrHandlers = {
-	getMovieStatus(input: StatusInput) {
-		return getRadarrStatusFromMappingAndLibrary(input);
+	async getMovieStatus(input: StatusInput): Promise<GetMovieStatusOutput> {
+		const isResetCurrent = captureResetGuard();
+		const isProviderCurrent = radarrLibrary.captureCacheGuard();
+		const credentials = await getProviderConfig("radarr");
+		if (!credentials || !isResetCurrent()) {
+			return {
+				mapping: { kind: "unmapped", hadResolveAttempt: false },
+				isInLibrary: null,
+			};
+		}
+
+		const linkedAniListId = await getUniqueAniListIdForSource(input.source);
+		if (!isResetCurrent()) {
+			return {
+				mapping: { kind: "unmapped", hadResolveAttempt: false },
+				isInLibrary: null,
+			};
+		}
+
+		const mapping = await mappingService.resolveMapping(
+			"radarr",
+			input.source,
+			linkedAniListId,
+			{
+				forceRetry: input.force_mapping_retry === true,
+				...(input.title === undefined ? {} : { title: input.title }),
+				...(input.metadata === undefined ? {} : { metadata: input.metadata }),
+			},
+		);
+		if (mapping.kind !== "mapped") return { mapping, isInLibrary: null };
+
+		const tmdbId = parseTmdbIdOrNull(mapping.providerId);
+		if (tmdbId === null || !isResetCurrent() || !isProviderCurrent()) {
+			return { mapping, isInLibrary: null };
+		}
+
+		const libraryStatus = await radarrLibrary.getMovieLibraryStatusByTmdbId({
+			tmdbId,
+			credentials,
+			forceVerify: input.force_verify === true,
+			onCacheChanged: async () => {
+				await bumpProviderLibraryRevision("radarr");
+			},
+		});
+		if (!isResetCurrent() || !isProviderCurrent()) {
+			return { mapping, isInLibrary: null };
+		}
+
+		return {
+			mapping,
+			isInLibrary: libraryStatus.isInLibrary,
+			...(libraryStatus.movie ? { movie: libraryStatus.movie } : {}),
+		};
 	},
 
 	async addToRadarr(input: AddRadarrInput) {
@@ -201,97 +241,3 @@ export const radarrHandlers = {
 		return { isInLibrary: !!found, inCatalog };
 	},
 };
-
-async function getRadarrLibraryStatusForRpc(input: {
-	tmdbId: TmdbId;
-	forceVerify?: boolean;
-}): Promise<RadarrMovieLibraryStatus> {
-	const credentials = await getProviderConfig("radarr");
-	if (!credentials) {
-		return {
-			provider: "radarr",
-			providerId: input.tmdbId,
-			isInLibrary: false,
-		};
-	}
-
-	return radarrLibrary.getMovieLibraryStatusByTmdbId({
-		tmdbId: input.tmdbId,
-		credentials,
-		onCacheChanged: async () => {
-			await bumpProviderLibraryRevision("radarr");
-		},
-		...(input.forceVerify === undefined
-			? {}
-			: { forceVerify: input.forceVerify }),
-	});
-}
-
-async function getRadarrStatusFromMappingAndLibrary(
-	input: StatusInput,
-): Promise<GetMovieStatusOutput> {
-	const credentials = await getProviderConfig("radarr");
-	if (!credentials) {
-		return {
-			mapping: unmappedMapping(),
-			isInLibrary: null,
-		};
-	}
-
-	const mapping = await resolveRadarrMapping(input);
-	if (mapping.kind === "unmapped") {
-		return {
-			mapping: mapping.mapping,
-			isInLibrary: null,
-		};
-	}
-
-	return buildMappedRadarrStatus(mapping, input);
-}
-
-async function resolveRadarrMapping(
-	input: StatusInput,
-): Promise<RadarrMappingResult> {
-	const linkedAniListId = await getUniqueAniListIdForSource(input.source);
-	const mapping = await mappingService.resolveMapping(
-		"radarr",
-		input.source,
-		linkedAniListId,
-		{
-			forceRetry: input.force_mapping_retry === true,
-			...(input.title === undefined ? {} : { title: input.title }),
-			...(input.metadata === undefined ? {} : { metadata: input.metadata }),
-		},
-	);
-	if (mapping.kind === "mapped") {
-		const tmdbId = parseTmdbIdOrNull(mapping.providerId);
-		if (tmdbId === null) return { kind: "unmapped", mapping };
-
-		return {
-			kind: "mapped",
-			tmdbId,
-			mapping,
-		};
-	}
-	return { kind: "unmapped", mapping };
-}
-
-async function buildMappedRadarrStatus(
-	mapping: Extract<RadarrMappingResult, { kind: "mapped" }>,
-	input: StatusInput,
-): Promise<GetMovieStatusOutput> {
-	const libraryStatus = await getRadarrLibraryStatusForRpc({
-		tmdbId: mapping.tmdbId,
-		forceVerify: input.force_verify === true,
-	});
-
-	return {
-		mapping: mapping.mapping,
-		isInLibrary: libraryStatus.isInLibrary,
-		...(libraryStatus.movie ? { movie: libraryStatus.movie } : {}),
-	};
-}
-
-function unmappedMapping(): MappingResult {
-	return { kind: "unmapped", hadResolveAttempt: false };
-}

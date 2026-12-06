@@ -2,6 +2,7 @@
 // src/rpc/handlers/sonarr.handlers.ts
 
 import {
+	captureResetGuard,
 	mappingService,
 	scheduleLibraryRefresh,
 	sonarrClient,
@@ -12,14 +13,10 @@ import {
 	requireProviderConfig,
 	requireProviderCredentials,
 } from "@/background/provider-config";
-import type { MappingResult } from "@/mapping/types";
 import { getUniqueAniListIdForSource } from "@/mapping/upstream.store";
 import { addSonarrSeries } from "@/providers/sonarr/add";
 import { updateSonarrSeries as updateSonarrSeriesProvider } from "@/providers/sonarr/edit";
-import {
-	toSonarrSeriesSnapshot,
-	type SonarrSeriesLibraryStatus,
-} from "@/providers/sonarr/library";
+import { toSonarrSeriesSnapshot } from "@/providers/sonarr/library";
 import { parseTvdbIdOrNull } from "@/providers/schemas";
 import type {
 	ProviderCredentials,
@@ -46,17 +43,60 @@ import {
 import { maintainArrMutationCache } from "./arr-mutation-cache";
 import { normalizeInputCredentials } from "./provider-credentials";
 
-type SonarrMappingResult =
-	| {
-			kind: "mapped";
-			mapping: Extract<MappingResult, { kind: "mapped" }>;
-			tvdbId: TvdbId;
-	  }
-	| { kind: "unmapped"; mapping: MappingResult };
-
 export const sonarrHandlers = {
-	getSeriesStatus(input: StatusInput) {
-		return getSeriesStatusFromMappingAndLibrary(input);
+	async getSeriesStatus(input: StatusInput): Promise<GetSeriesStatusOutput> {
+		const isResetCurrent = captureResetGuard();
+		const isProviderCurrent = sonarrLibrary.captureCacheGuard();
+		const credentials = await getProviderConfig("sonarr");
+		if (!credentials || !isResetCurrent()) {
+			return {
+				mapping: { kind: "unmapped", hadResolveAttempt: false },
+				isInLibrary: null,
+			};
+		}
+
+		const linkedAniListId = await getUniqueAniListIdForSource(input.source);
+		if (!isResetCurrent()) {
+			return {
+				mapping: { kind: "unmapped", hadResolveAttempt: false },
+				isInLibrary: null,
+			};
+		}
+
+		const mapping = await mappingService.resolveMapping(
+			"sonarr",
+			input.source,
+			linkedAniListId,
+			{
+				forceRetry: input.force_mapping_retry === true,
+				...(input.title === undefined ? {} : { title: input.title }),
+				...(input.metadata === undefined ? {} : { metadata: input.metadata }),
+			},
+		);
+		if (mapping.kind !== "mapped") return { mapping, isInLibrary: null };
+
+		const tvdbId = parseTvdbIdOrNull(mapping.providerId);
+		if (tvdbId === null || !isResetCurrent() || !isProviderCurrent()) {
+			return { mapping, isInLibrary: null };
+		}
+
+		const libraryStatus = await sonarrLibrary.getSeriesLibraryStatusByTvdbId({
+			tvdbId,
+			credentials,
+			forceVerify: input.force_verify === true,
+			onCacheChanged: async () => {
+				await bumpProviderLibraryRevision("sonarr");
+			},
+		});
+		if (!isResetCurrent() || !isProviderCurrent()) {
+			return { mapping, isInLibrary: null };
+		}
+
+		return {
+			mapping,
+			isInLibrary: libraryStatus.isInLibrary,
+			...(libraryStatus.series ? { series: libraryStatus.series } : {}),
+		};
 	},
 
 	async addToSonarr(input: AddSonarrInput) {
@@ -221,100 +261,6 @@ export const sonarrHandlers = {
 		return { isInLibrary: !!found, inCatalog };
 	},
 };
-
-async function getSonarrLibraryStatusForRpc(input: {
-	tvdbId: TvdbId;
-	forceVerify?: boolean;
-}): Promise<SonarrSeriesLibraryStatus> {
-	const credentials = await getProviderConfig("sonarr");
-	if (!credentials) {
-		return {
-			provider: "sonarr",
-			providerId: input.tvdbId,
-			isInLibrary: false,
-		};
-	}
-
-	return sonarrLibrary.getSeriesLibraryStatusByTvdbId({
-		tvdbId: input.tvdbId,
-		credentials,
-		onCacheChanged: async () => {
-			await bumpProviderLibraryRevision("sonarr");
-		},
-		...(input.forceVerify === undefined
-			? {}
-			: { forceVerify: input.forceVerify }),
-	});
-}
-
-async function getSeriesStatusFromMappingAndLibrary(
-	input: StatusInput,
-): Promise<GetSeriesStatusOutput> {
-	const credentials = await getProviderConfig("sonarr");
-	if (!credentials) {
-		return {
-			mapping: unmappedMapping(),
-			isInLibrary: null,
-		};
-	}
-
-	const mapping = await resolveSeriesMapping(input);
-	if (mapping.kind === "unmapped") {
-		return {
-			mapping: mapping.mapping,
-			isInLibrary: null,
-		};
-	}
-
-	return buildMappedSeriesStatus(mapping, input);
-}
-
-async function resolveSeriesMapping(
-	input: StatusInput,
-): Promise<SonarrMappingResult> {
-	const linkedAniListId = await getUniqueAniListIdForSource(input.source);
-	const mapping = await mappingService.resolveMapping(
-		"sonarr",
-		input.source,
-		linkedAniListId,
-		{
-			forceRetry: input.force_mapping_retry === true,
-			...(input.title === undefined ? {} : { title: input.title }),
-			...(input.metadata === undefined ? {} : { metadata: input.metadata }),
-		},
-	);
-	if (mapping.kind === "mapped") {
-		const tvdbId = parseTvdbIdOrNull(mapping.providerId);
-		if (tvdbId === null) return { kind: "unmapped", mapping };
-
-		return {
-			kind: "mapped",
-			tvdbId,
-			mapping,
-		};
-	}
-	return { kind: "unmapped", mapping };
-}
-
-async function buildMappedSeriesStatus(
-	mapping: Extract<SonarrMappingResult, { kind: "mapped" }>,
-	input: StatusInput,
-): Promise<GetSeriesStatusOutput> {
-	const libraryStatus = await getSonarrLibraryStatusForRpc({
-		tvdbId: mapping.tvdbId,
-		forceVerify: input.force_verify === true,
-	});
-
-	return {
-		mapping: mapping.mapping,
-		isInLibrary: libraryStatus.isInLibrary,
-		...(libraryStatus.series ? { series: libraryStatus.series } : {}),
-	};
-}
-
-function unmappedMapping(): MappingResult {
-	return { kind: "unmapped", hadResolveAttempt: false };
-}
 
 function toProviderRootFolder(rootFolder: {
 	id: number;

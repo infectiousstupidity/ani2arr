@@ -16,6 +16,7 @@ import { radarrHandlers } from "./radarr.handlers";
 import { sonarrHandlers } from "./sonarr.handlers";
 
 const apiServicesMock = vi.hoisted(() => ({
+	captureResetGuard: vi.fn(),
 	mappingService: {
 		resolveMapping: vi.fn(),
 		getLinkedAniListIdsByProviderIds: vi.fn(),
@@ -24,6 +25,7 @@ const apiServicesMock = vi.hoisted(() => ({
 	radarrLibrary: {
 		captureCacheGuard: vi.fn(),
 		getMovieSnapshots: vi.fn(),
+		getMovieLibraryStatusByTmdbId: vi.fn(),
 		upsertMovieSnapshot: vi.fn(),
 	},
 	scheduleLibraryRefresh: vi.fn(),
@@ -31,6 +33,7 @@ const apiServicesMock = vi.hoisted(() => ({
 	sonarrLibrary: {
 		captureCacheGuard: vi.fn(),
 		getSeriesSnapshots: vi.fn(),
+		getSeriesLibraryStatusByTvdbId: vi.fn(),
 		upsertSeriesSnapshot: vi.fn(),
 	},
 }));
@@ -136,10 +139,47 @@ const providerOptions = {
 	},
 };
 
+const statusSource = { source: "anilist", id: aid(100) } as const;
+const statusCases = [
+	{
+		name: "Sonarr",
+		provider: "sonarr" as const,
+		id: tvdb(200),
+		mapping: {
+			kind: "mapped" as const,
+			source: "auto" as const,
+			providerId: 200,
+			season: 3,
+			matchedTitle: "Series match",
+		},
+		payloadKey: "series" as const,
+		payload: createdSeries,
+		library: apiServicesMock.sonarrLibrary.getSeriesLibraryStatusByTvdbId,
+		run: (input: Parameters<typeof sonarrHandlers.getSeriesStatus>[0]) =>
+			sonarrHandlers.getSeriesStatus(input),
+	},
+	{
+		name: "Radarr",
+		provider: "radarr" as const,
+		id: tmdb(300),
+		mapping: {
+			kind: "mapped" as const,
+			source: "upstream" as const,
+			providerId: 300,
+		},
+		payloadKey: "movie" as const,
+		payload: createdMovie,
+		library: apiServicesMock.radarrLibrary.getMovieLibraryStatusByTmdbId,
+		run: (input: Parameters<typeof radarrHandlers.getMovieStatus>[0]) =>
+			radarrHandlers.getMovieStatus(input),
+	},
+];
+
 describe("Arr RPC handlers", () => {
 	beforeEach(() => {
 		vi.resetAllMocks();
 
+		apiServicesMock.captureResetGuard.mockReturnValue(() => true);
 		apiServicesMock.sonarrLibrary.captureCacheGuard.mockReturnValue(() => true);
 		apiServicesMock.radarrLibrary.captureCacheGuard.mockReturnValue(() => true);
 		apiServicesMock.sonarrLibrary.upsertSeriesSnapshot.mockResolvedValue(true);
@@ -220,27 +260,12 @@ describe("Arr RPC handlers", () => {
 		},
 	);
 
-	it.each([
-		{
-			name: "Sonarr",
-			run: () =>
-				sonarrHandlers.getSeriesStatus({
-					source: { source: "anilist", id: aid(100) },
-				}),
-		},
-		{
-			name: "Radarr",
-			run: () =>
-				radarrHandlers.getMovieStatus({
-					source: { source: "anilist", id: aid(100) },
-				}),
-		},
-	])(
+	it.each(statusCases)(
 		"returns unknown status without resolving when $name is unconfigured",
-		async ({ run }) => {
+		async ({ run, library }) => {
 			providerConfigMock.getProviderConfig.mockResolvedValue(null);
 
-			await expect(run()).resolves.toEqual({
+			await expect(run({ source: statusSource })).resolves.toEqual({
 				mapping: {
 					kind: "unmapped",
 					hadResolveAttempt: false,
@@ -248,11 +273,181 @@ describe("Arr RPC handlers", () => {
 				isInLibrary: null,
 			});
 
+			expect(providerConfigMock.getProviderConfig).toHaveBeenCalledOnce();
 			expect(
 				apiServicesMock.mappingService.resolveMapping,
 			).not.toHaveBeenCalled();
+			expect(library).not.toHaveBeenCalled();
 		},
 	);
+
+	for (const statusCase of statusCases) {
+		it.each([
+			{ label: "present", membership: true, includePayload: true },
+			{
+				label: "confirmed absent with optional lookup data",
+				membership: false,
+				includePayload: true,
+			},
+			{
+				label: "unknown without a wire reason",
+				membership: null,
+				includePayload: false,
+			},
+		])(
+			`uses one ${statusCase.name} config snapshot and preserves $label status shape`,
+			async ({ membership, includePayload }) => {
+				const input = {
+					source: statusSource,
+					title: "User title",
+					metadata: null,
+					force_mapping_retry: true,
+					force_verify: true,
+				};
+				providerConfigMock.getProviderConfig.mockResolvedValue(credentials);
+				apiServicesMock.mappingService.resolveMapping.mockResolvedValue(
+					statusCase.mapping,
+				);
+				statusCase.library.mockResolvedValue({
+					provider: statusCase.provider,
+					providerId: statusCase.id,
+					isInLibrary: membership,
+					...(membership === null
+						? { libraryUnknownReason: "library-check-failed" }
+						: {}),
+					...(includePayload
+						? { [statusCase.payloadKey]: statusCase.payload }
+						: {}),
+				});
+
+				await expect(statusCase.run(input)).resolves.toEqual({
+					mapping: statusCase.mapping,
+					isInLibrary: membership,
+					...(includePayload
+						? { [statusCase.payloadKey]: statusCase.payload }
+						: {}),
+				});
+
+				expect(providerConfigMock.getProviderConfig).toHaveBeenCalledOnce();
+				expect(
+					apiServicesMock.mappingService.resolveMapping,
+				).toHaveBeenCalledOnce();
+				expect(
+					apiServicesMock.mappingService.resolveMapping,
+				).toHaveBeenCalledWith(statusCase.provider, statusSource, aid(100), {
+					forceRetry: true,
+					title: "User title",
+					metadata: null,
+				});
+				const libraryInput = statusCase.library.mock.calls[0]?.[0];
+				expect(statusCase.library).toHaveBeenCalledWith({
+					...(statusCase.provider === "sonarr"
+						? { tvdbId: statusCase.id }
+						: { tmdbId: statusCase.id }),
+					credentials,
+					forceVerify: true,
+					onCacheChanged: expect.any(Function),
+				});
+				expect(bumpProviderLibraryRevisionMock).not.toHaveBeenCalled();
+				await libraryInput.onCacheChanged();
+				expect(bumpProviderLibraryRevisionMock).toHaveBeenCalledExactlyOnceWith(
+					statusCase.provider,
+				);
+			},
+		);
+
+		it(`preserves invalid mapped ${statusCase.name} IDs without library I/O`, async () => {
+			const invalidMapping = {
+				...statusCase.mapping,
+				providerId: Number.MAX_SAFE_INTEGER + 1,
+			};
+			providerConfigMock.getProviderConfig.mockResolvedValue(credentials);
+			apiServicesMock.mappingService.resolveMapping.mockResolvedValue(
+				invalidMapping,
+			);
+
+			await expect(statusCase.run({ source: statusSource })).resolves.toEqual({
+				mapping: invalidMapping,
+				isInLibrary: null,
+			});
+
+			expect(providerConfigMock.getProviderConfig).toHaveBeenCalledOnce();
+			expect(statusCase.library).not.toHaveBeenCalled();
+		});
+
+		for (const mapping of [
+			{ kind: "ignored" },
+			{
+				kind: "ambiguous",
+				targets: [{ provider: "sonarr", providerId: tvdb(999), season: 2 }],
+			},
+			{
+				kind: "unmapped",
+				hadResolveAttempt: true,
+				rejectedProviderIds: [0, -1],
+			},
+		] as const) {
+			it(`preserves ${mapping.kind} ${statusCase.name} mapping evidence`, async () => {
+				providerConfigMock.getProviderConfig.mockResolvedValue(credentials);
+				apiServicesMock.mappingService.resolveMapping.mockResolvedValue(
+					mapping,
+				);
+
+				await expect(statusCase.run({ source: statusSource })).resolves.toEqual(
+					{
+						mapping,
+						isInLibrary: null,
+					},
+				);
+
+				expect(providerConfigMock.getProviderConfig).toHaveBeenCalledOnce();
+				expect(statusCase.library).not.toHaveBeenCalled();
+			});
+		}
+
+		it.each(["reset", "credential rotation"] as const)(
+			`skips ${statusCase.name} library reads when %s begins during mapping`,
+			async (transition) => {
+				let current = true;
+				apiServicesMock.captureResetGuard.mockReturnValue(() =>
+					transition === "reset" ? current : true,
+				);
+				const captureCacheGuard =
+					statusCase.provider === "sonarr"
+						? apiServicesMock.sonarrLibrary.captureCacheGuard
+						: apiServicesMock.radarrLibrary.captureCacheGuard;
+				captureCacheGuard.mockReturnValue(() =>
+					transition === "credential rotation" ? current : true,
+				);
+				providerConfigMock.getProviderConfig.mockResolvedValue(credentials);
+
+				let completeMapping!: (mapping: typeof statusCase.mapping) => void;
+				const mappingPending = new Promise<typeof statusCase.mapping>(
+					(resolve) => {
+						completeMapping = resolve;
+					},
+				);
+				apiServicesMock.mappingService.resolveMapping.mockReturnValueOnce(
+					mappingPending,
+				);
+
+				const pendingStatus = statusCase.run({ source: statusSource });
+				await vi.waitFor(() =>
+					expect(
+						apiServicesMock.mappingService.resolveMapping,
+					).toHaveBeenCalledOnce(),
+				);
+				current = false;
+				completeMapping(statusCase.mapping);
+
+				await expect(pendingStatus).resolves.toEqual({
+					mapping: statusCase.mapping,
+					isInLibrary: null,
+				});
+				expect(statusCase.library).not.toHaveBeenCalled();
+			},
+		);
+	}
 
 	it.each([
 		{
