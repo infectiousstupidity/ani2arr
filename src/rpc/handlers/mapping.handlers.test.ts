@@ -298,23 +298,16 @@ describe("mappingHandlers", () => {
 
 	it("uses the only ambiguous target already present in the library", async () => {
 		const existingProviderId = tvdb(40);
+		const result: EffectiveMappingRecord["result"] = {
+			kind: "ambiguous",
+			targets: [
+				{ provider: "sonarr", providerId: existingProviderId },
+				{ provider: "sonarr", providerId: tvdb(41) },
+			],
+		};
 
 		mockMappingRecords({
-			sonarr: [
-				mappingRecord(aid(40), "sonarr", {
-					kind: "ambiguous",
-					targets: [
-						{
-							provider: "sonarr",
-							providerId: existingProviderId,
-						},
-						{
-							provider: "sonarr",
-							providerId: tvdb(41),
-						},
-					],
-				}),
-			],
+			sonarr: [mappingRecord(aid(40), "sonarr", result)],
 		});
 		getProviderConfigMock.mockResolvedValue(credentials);
 		vi.mocked(sonarrLibrary.getSeriesSnapshots).mockResolvedValue([
@@ -322,22 +315,91 @@ describe("mappingHandlers", () => {
 		]);
 
 		await expect(mappingHandlers.getMappings()).resolves.toEqual([
-			expect.objectContaining({
+			{
+				key: "sonarr:ambiguous:anilist:40",
 				provider: "sonarr",
 				providerId: existingProviderId,
 				isInLibrary: true,
-				providerMeta: expect.objectContaining({
+				providerMeta: {
 					title: "Sonarr 40",
-				}),
+					statusLabel: "continuing",
+					providerRouteSlug: "sonarr-40",
+				},
 				rows: [
-					expect.objectContaining({
+					{
 						anilistId: aid(40),
+						provider: "sonarr",
+						result,
 						mappingRowStatus: "in-library",
-					}),
+						providerMeta: {
+							title: "Sonarr 40",
+							statusLabel: "continuing",
+							providerRouteSlug: "sonarr-40",
+						},
+					},
 				],
-			}),
+			},
 		]);
 	});
+
+	it.each([
+		{
+			provider: "sonarr" as const,
+			targets: [
+				{ provider: "sonarr" as const, providerId: tvdb(50) },
+				{ provider: "sonarr" as const, providerId: tvdb(51) },
+			],
+		},
+		{
+			provider: "radarr" as const,
+			targets: [
+				{ provider: "radarr" as const, providerId: tmdb(50) },
+				{ provider: "radarr" as const, providerId: tmdb(51) },
+			],
+		},
+	])(
+		"does not choose between multiple $provider targets in the library",
+		async ({ provider, targets }) => {
+			const anilistId = aid(50);
+			const result: EffectiveMappingRecord["result"] = {
+				kind: "ambiguous",
+				targets,
+			};
+			mockMappingRecords({
+				[provider]: [mappingRecord(anilistId, provider, result)],
+			});
+			getProviderConfigMock.mockResolvedValue(credentials);
+
+			if (provider === "sonarr") {
+				vi.mocked(sonarrLibrary.getSeriesSnapshots).mockResolvedValue([
+					sonarrSeries(tvdb(50)),
+					sonarrSeries(tvdb(51)),
+				]);
+			} else {
+				vi.mocked(radarrLibrary.getMovieSnapshots).mockResolvedValue([
+					radarrMovie(tmdb(50)),
+					radarrMovie(tmdb(51)),
+				]);
+			}
+
+			await expect(mappingHandlers.getMappings()).resolves.toEqual([
+				{
+					key: `${provider}:ambiguous:anilist:${anilistId}`,
+					provider,
+					providerId: null,
+					isInLibrary: true,
+					rows: [
+						{
+							anilistId,
+							provider,
+							result,
+							mappingRowStatus: "needs-review",
+						},
+					],
+				},
+			]);
+		},
+	);
 
 	it("rejects a manual target already linked to another AniList entry", async () => {
 		const source = { source: "mal", id: mal(5114) } as const;
