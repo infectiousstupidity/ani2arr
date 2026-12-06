@@ -230,11 +230,12 @@ describe("manual mapping store", () => {
 		expect(envelope.records).not.toHaveProperty("mal:5114");
 	});
 
-	it("reads legacy raw AniList keys", async () => {
+	it("preserves decisions when legacy AniList keys normalize to the same key", async () => {
 		await browser.storage.local.set({
 			[MANUAL_STORAGE_KEY]: {
 				sonarr: {
-					1: { mapping: { providerId: tvdb(10) } },
+					1: { ignored: true, rejectedProviderIds: [tvdb(20)] },
+					"anilist:1": { mapping: { providerId: tvdb(10) } },
 				},
 				radarr: {},
 			},
@@ -242,13 +243,58 @@ describe("manual mapping store", () => {
 
 		await expect(getManualLayerRecord(aid(1))).resolves.toEqual({
 			facts: { tvdbShow: tvdb(10) },
+			decisions: { sonarr: { ignored: true, rejectedTvdbShow: [tvdb(20)] } },
 		});
 		await expect(listAniListManualLayers()).resolves.toEqual([
 			{
 				anilistId: aid(1),
-				record: { facts: { tvdbShow: tvdb(10) } },
+				record: {
+					facts: { tvdbShow: tvdb(10) },
+					decisions: {
+						sonarr: {
+							ignored: true,
+							rejectedTvdbShow: [tvdb(20)],
+						},
+					},
+				},
 			},
 		]);
+	});
+
+	it("does not persist or remove legacy data while reading", async () => {
+		await browser.storage.local.remove(MANUAL_STORAGE_KEY);
+		await browser.storage.local.set({
+			[MANUAL_STORAGE_KEY]: {
+				sonarr: { 1: { mapping: { providerId: tvdb(10) } } },
+				radarr: {},
+			},
+			"mapping:seerr-targets": {
+				2: { mediaType: "movie", tmdbId: tmdb(20) },
+			},
+		});
+		await browser.storage.sync.set({
+			ignoredMappings: { 3: { updatedAt: 3 } },
+		});
+		const localSetSpy = vi.spyOn(browser.storage.local, "set");
+		const localRemoveSpy = vi.spyOn(browser.storage.local, "remove");
+		const syncSetSpy = vi.spyOn(browser.storage.sync, "set");
+		const syncRemoveSpy = vi.spyOn(browser.storage.sync, "remove");
+
+		await expect(getManualLayerRecord(aid(1))).resolves.toEqual({
+			facts: { tvdbShow: tvdb(10) },
+		});
+		await expect(getManualLayerRecord(aid(2))).resolves.toEqual({
+			facts: { tmdbMovie: tmdb(20) },
+		});
+		await expect(getManualLayerRecord(aid(3))).resolves.toEqual({
+			facts: {},
+			decisions: { sonarr: { ignored: true } },
+		});
+
+		expect(localSetSpy).not.toHaveBeenCalled();
+		expect(localRemoveSpy).not.toHaveBeenCalled();
+		expect(syncSetSpy).not.toHaveBeenCalled();
+		expect(syncRemoveSpy).not.toHaveBeenCalled();
 	});
 
 	it("skips writes when migrating and consolidating unchanged manual data", async () => {
