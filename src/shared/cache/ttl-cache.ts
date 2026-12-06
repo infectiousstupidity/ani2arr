@@ -68,7 +68,7 @@ const recreateDb = async (): Promise<IDBPDatabase<CacheDbSchema>> => {
 
 const getDb = (): Promise<IDBPDatabase<CacheDbSchema>> => {
 	if (!dbPromise) {
-		dbPromise = openCacheDb()
+		const pending = openCacheDb()
 			.then(async (db) => {
 				if (db.objectStoreNames.contains(TTL_CACHE_STORE_NAME)) {
 					return db;
@@ -86,18 +86,25 @@ const getDb = (): Promise<IDBPDatabase<CacheDbSchema>> => {
 
 				throw error;
 			});
+		dbPromise = pending;
+		pending.catch(() => {
+			if (dbPromise === pending) dbPromise = null;
+		});
 	}
 	return dbPromise;
 };
 
 export async function clearAllTtlCaches(): Promise<void> {
 	generation += 1;
-	if (dbPromise) {
+	const pending = dbPromise;
+	if (pending) {
 		try {
-			const db = await dbPromise;
+			const db = await pending;
 			db.close();
+		} catch {
+			// A failed open should not prevent deletion.
 		} finally {
-			dbPromise = null;
+			if (dbPromise === pending) dbPromise = null;
 		}
 	}
 

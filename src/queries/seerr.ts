@@ -29,7 +29,10 @@ import {
 	normalizeSeerrTargetRequest,
 	queryKeys,
 } from "./query-keys";
-import { invalidateAfterSeerrRequest } from "./invalidation";
+import {
+	invalidateAfterMappingsRevision,
+	invalidateAfterSeerrRequest,
+} from "./invalidation";
 import { getOrCreateSeerrRequestOrigin } from "./query-client";
 
 const NON_RETRYABLE_SEERR_ERRORS = new Set<ErrorCode>([
@@ -184,17 +187,13 @@ export const useSeerrSearch = (options: {
 	});
 };
 
+// Successful target writes publish the same revision as Arr mapping writes.
 export const useSetManualSeerrTarget = () => {
 	const queryClient = useQueryClient();
 
 	return useMutation<{ ok: true }, ExtensionError, SetManualSeerrTargetInput>({
 		mutationFn: (input) => getAni2arrApi().setManualSeerrTarget(input),
-		onSuccess: () => {
-			queryClient.invalidateQueries({ queryKey: queryKeys.seerrTargetsRoot() });
-			queryClient.invalidateQueries({
-				queryKey: queryKeys.seerrLinkedAniListEntriesRoot(),
-			});
-		},
+		onError: () => invalidateAfterMappingsRevision(queryClient),
 	});
 };
 
@@ -204,14 +203,7 @@ export const useClearManualSeerrTarget = () => {
 	return useMutation<{ ok: true }, ExtensionError, ClearManualSeerrTargetInput>(
 		{
 			mutationFn: (input) => getAni2arrApi().clearManualSeerrTarget(input),
-			onSuccess: () => {
-				queryClient.invalidateQueries({
-					queryKey: queryKeys.seerrTargetsRoot(),
-				});
-				queryClient.invalidateQueries({
-					queryKey: queryKeys.seerrLinkedAniListEntriesRoot(),
-				});
-			},
+			onError: () => invalidateAfterMappingsRevision(queryClient),
 		},
 	);
 };

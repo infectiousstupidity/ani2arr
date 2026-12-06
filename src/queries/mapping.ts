@@ -8,7 +8,7 @@ import {
 	useQueryClient,
 } from "@tanstack/react-query";
 import type { AniListId } from "@/anilist/types";
-import { invalidateAfterMappingChange } from "@/queries/invalidation";
+import { invalidateAfterMappingsRevision } from "@/queries/invalidation";
 import { getAni2arrApi } from "@/rpc";
 import type {
 	ClearMappingIgnoreInput,
@@ -34,15 +34,15 @@ import {
 	queryKeys,
 } from "./query-keys";
 
+// Mounted clients refresh on the revision. On error, the write may already
+// be durable even though publishing the revision failed.
 export const useSetManualMapping = () => {
 	const queryClient = useQueryClient();
 	return useMutation<{ ok: true }, ExtensionError, SetManualMappingInput>({
 		mutationFn: (input: SetManualMappingInput) =>
 			getAni2arrApi().setManualMapping(input),
-		onSettled: (_data, _error, variables) => {
-			if (variables) {
-				invalidateAfterMappingChange(queryClient, variables);
-			}
+		onSettled: (_data, error) => {
+			if (error) invalidateAfterMappingsRevision(queryClient);
 		},
 	});
 };
@@ -52,10 +52,8 @@ export const useClearManualMapping = () => {
 	return useMutation<{ ok: true }, ExtensionError, ClearManualMappingInput>({
 		mutationFn: (input: ClearManualMappingInput) =>
 			getAni2arrApi().clearManualMapping(input),
-		onSettled: (_data, _error, variables) => {
-			if (variables) {
-				invalidateAfterMappingChange(queryClient, variables);
-			}
+		onSettled: (_data, error) => {
+			if (error) invalidateAfterMappingsRevision(queryClient);
 		},
 	});
 };
@@ -65,9 +63,7 @@ export const useSetMappingIgnore = () => {
 	return useMutation<{ ok: true }, ExtensionError, SetMappingIgnoreInput>({
 		mutationFn: (input: SetMappingIgnoreInput) =>
 			getAni2arrApi().setMappingIgnore(input),
-		onSuccess: (_data, variables) => {
-			invalidateAfterMappingChange(queryClient, variables);
-		},
+		onError: () => invalidateAfterMappingsRevision(queryClient),
 	});
 };
 
@@ -76,9 +72,7 @@ export const useClearMappingIgnore = () => {
 	return useMutation<{ ok: true }, ExtensionError, ClearMappingIgnoreInput>({
 		mutationFn: (input: ClearMappingIgnoreInput) =>
 			getAni2arrApi().clearMappingIgnore(input),
-		onSuccess: (_data, variables) => {
-			invalidateAfterMappingChange(queryClient, variables);
-		},
+		onError: () => invalidateAfterMappingsRevision(queryClient),
 	});
 };
 
@@ -91,9 +85,7 @@ export const useSetMappingRejectedCandidate = () => {
 	>({
 		mutationFn: (input: SetMappingRejectedCandidateInput) =>
 			getAni2arrApi().setMappingRejectedCandidate(input),
-		onSuccess: (_data, variables) => {
-			invalidateAfterMappingChange(queryClient, variables);
-		},
+		onError: () => invalidateAfterMappingsRevision(queryClient),
 	});
 };
 
@@ -106,9 +98,7 @@ export const useClearMappingRejectedCandidate = () => {
 	>({
 		mutationFn: (input: ClearMappingRejectedCandidateInput) =>
 			getAni2arrApi().clearMappingRejectedCandidate(input),
-		onSuccess: (_data, variables) => {
-			invalidateAfterMappingChange(queryClient, variables);
-		},
+		onError: () => invalidateAfterMappingsRevision(queryClient),
 	});
 };
 

@@ -12,7 +12,6 @@ import { parseMyAnimeListId } from "@/myanimelist/types";
 import { parseTmdbId } from "@/providers/schemas";
 import { getMappingInspection } from "@/rpc/mapping-inspection";
 import {
-	invalidateAfterMappingChange,
 	invalidateAfterMappingsRevision,
 	invalidateAfterProviderLibraryChange,
 	invalidateAfterSeerrRequest,
@@ -51,61 +50,6 @@ function isInvalidated(client: QueryClient, key: QueryKey): boolean {
 }
 
 describe("query invalidation", () => {
-	it("invalidates one Radarr source and its dependent caches", () => {
-		const client = createClient();
-		const source = {
-			source: "mal",
-			id: mal(5114),
-		} as const;
-
-		const affected = [
-			queryKeys.providerMediaStatus(
-				"radarr",
-				normalizeRadarrStatusRequest({ source, title: "Title A" }),
-			),
-			queryKeys.providerMediaStatus(
-				"radarr",
-				normalizeRadarrStatusRequest({ source, title: "Title B" }),
-			),
-			queryKeys.mappings(),
-			queryKeys.mappingIdentity(aid(21)),
-			queryKeys.mappingInspection(
-				normalizeMappingInspectionRequest("radarr", source),
-			),
-			queryKeys.providerLookup(
-				"radarr",
-				normalizeProviderLookupRequest({ term: "test" }),
-			),
-			queryKeys.seerrTargetsRoot(),
-			queryKeys.seerrLinkedAniListEntries({
-				mediaType: "movie",
-				tmdbId: tmdb(100),
-			}),
-		];
-		const unaffected = [
-			queryKeys.providerMediaStatus(
-				"sonarr",
-				normalizeSonarrStatusRequest({ source }),
-			),
-			queryKeys.providerMediaStatus(
-				"radarr",
-				normalizeRadarrStatusRequest({
-					source: { source: "anilist", id: aid(22) },
-				}),
-			),
-		];
-
-		seed(client, [...affected, ...unaffected]);
-
-		invalidateAfterMappingChange(client, {
-			provider: "radarr",
-			source,
-		});
-
-		expect(affected.every((key) => isInvalidated(client, key))).toBe(true);
-		expect(unaffected.some((key) => isInvalidated(client, key))).toBe(false);
-	});
-
 	it("invalidates all mapping-dependent caches after a revision", () => {
 		const client = createClient();
 		const affected = [
