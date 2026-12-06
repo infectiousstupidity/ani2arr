@@ -76,7 +76,6 @@ export function createApiHandlers(
 			usesSavedCredentials,
 		),
 		searchSonarr: afterStorage(sonarrHandlers.searchSonarr),
-		validateTvdbId: afterSettings(sonarrHandlers.validateTvdbId),
 
 		getMovieStatus: afterStorage(radarrHandlers.getMovieStatus),
 		addToRadarr: afterSettings(radarrHandlers.addToRadarr),
@@ -86,7 +85,6 @@ export function createApiHandlers(
 			usesSavedCredentials,
 		),
 		searchRadarr: afterStorage(radarrHandlers.searchRadarr),
-		validateTmdbId: afterSettings(radarrHandlers.validateTmdbId),
 
 		getSeerrTarget: afterMappings(
 			afterSettings(

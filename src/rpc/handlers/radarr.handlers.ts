@@ -29,7 +29,6 @@ import type {
 	RadarrLookupInput,
 	StatusInput,
 	UpdateRadarrInput,
-	ValidateTmdbInput,
 } from "@/rpc/types";
 import { bumpProviderLibraryRevision } from "@/rpc/revision-signals";
 import { ErrorCode } from "@/shared/errors/error.types";
@@ -220,24 +219,5 @@ export const radarrHandlers = {
 				? { linkedAniListIdsByTmdbId }
 				: {}),
 		};
-	},
-
-	async validateTmdbId(input: ValidateTmdbInput) {
-		const credentials = await requireProviderCredentials("radarr");
-		const found = await radarrClient.findMovieByTmdbId(
-			input.tmdbId,
-			credentials,
-		);
-		let inCatalog = false;
-		try {
-			const lookup = await radarrClient.lookupMovieByTmdbId(
-				input.tmdbId,
-				credentials,
-			);
-			inCatalog = lookup?.tmdbId === input.tmdbId;
-		} catch {
-			// ignore
-		}
-		return { isInLibrary: !!found, inCatalog };
 	},
 };

@@ -115,11 +115,6 @@ export const RadarrTagSchema = v.object({
 	label: v.string(),
 });
 
-export const RadarrAddPayloadOptionsSchema = v.object({
-	monitor: RadarrMovieMonitorSchema,
-	searchForMovie: v.boolean(),
-});
-
 export const RadarrMovieSnapshotSchema = v.object({
 	tmdbId: TmdbIdSchema,
 	id: RadarrMovieIdSchema,

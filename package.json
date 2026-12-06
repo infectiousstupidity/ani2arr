@@ -40,7 +40,6 @@
 		"@eslint/js": "^9.39.5",
 		"@rolldown/plugin-babel": "^0.2.4",
 		"@tailwindcss/vite": "^4.3.5",
-		"@types/babel__core": "^7.20.5",
 		"@types/node": "^26.6.6",
 		"@types/react": "^19.3.0",
 		"@types/react-dom": "^19.3.0",

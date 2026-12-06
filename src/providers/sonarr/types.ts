@@ -4,7 +4,6 @@
 import type * as v from "valibot";
 
 import type {
-	AddSonarrSeriesInputSchema,
 	SonarrAddPayloadOptionsSchema,
 	SonarrEditOptionsSchema,
 	SonarrGeneratedFolderSchema,
@@ -15,7 +14,6 @@ import type {
 	SonarrSeriesSnapshotSchema,
 	SonarrSeriesType,
 	SonarrTagSchema,
-	UpdateSonarrSeriesInputSchema,
 } from "./schemas";
 import type { ProviderQualityProfileId, ProviderTagId } from "../schemas";
 
@@ -45,14 +43,6 @@ export type SonarrAddSeriesPayload = SonarrLookupSeries & {
 };
 
 export type SonarrEditOptions = v.InferOutput<typeof SonarrEditOptionsSchema>;
-
-export type AddSonarrSeriesInput = v.InferOutput<
-	typeof AddSonarrSeriesInputSchema
->;
-
-export type UpdateSonarrSeriesInput = v.InferOutput<
-	typeof UpdateSonarrSeriesInputSchema
->;
 
 export type SonarrSeriesSnapshot = v.InferOutput<
 	typeof SonarrSeriesSnapshotSchema

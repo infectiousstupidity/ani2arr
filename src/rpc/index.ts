@@ -33,8 +33,6 @@ import type {
 	ClearManualMappingInput,
 	SonarrLookupInput,
 	RadarrLookupInput,
-	ValidateTvdbInput,
-	ValidateTmdbInput,
 	SetMappingIgnoreInput,
 	ClearMappingIgnoreInput,
 	SetMappingRejectedCandidateInput,
@@ -142,12 +140,6 @@ export interface Ani2arrApi {
 	): Promise<{ ok: true }>;
 	searchSonarr(input: SonarrLookupInput): Promise<SonarrLookupOutput>;
 	searchRadarr(input: RadarrLookupInput): Promise<RadarrLookupOutput>;
-	validateTvdbId(
-		input: ValidateTvdbInput,
-	): Promise<{ isInLibrary: boolean; inCatalog: boolean }>;
-	validateTmdbId(
-		input: ValidateTmdbInput,
-	): Promise<{ isInLibrary: boolean; inCatalog: boolean }>;
 	clearPersistentCaches(): Promise<{ ok: true }>;
 	resetExtensionState(): Promise<{ ok: true; permissionsCleared: boolean }>;
 	getMappings(): Promise<MappingListGroup[]>;

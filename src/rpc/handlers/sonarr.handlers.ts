@@ -32,7 +32,6 @@ import type {
 	SonarrLookupInput,
 	StatusInput,
 	UpdateSonarrInput,
-	ValidateTvdbInput,
 } from "@/rpc/types";
 import { ErrorCode } from "@/shared/errors/error.types";
 import {
@@ -240,25 +239,6 @@ export const sonarrHandlers = {
 				? { linkedAniListIdsByTvdbId }
 				: {}),
 		};
-	},
-
-	async validateTvdbId(input: ValidateTvdbInput) {
-		const credentials = await requireProviderCredentials("sonarr");
-		const found = await sonarrClient.findSeriesByTvdbId(
-			input.tvdbId,
-			credentials,
-		);
-		let inCatalog = false;
-		try {
-			const lookup = await sonarrClient.lookupSeriesByTvdbId(
-				input.tvdbId,
-				credentials,
-			);
-			inCatalog = lookup !== null;
-		} catch {
-			// ignore
-		}
-		return { isInLibrary: !!found, inCatalog };
 	},
 };
 

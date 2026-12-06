@@ -184,18 +184,6 @@ export const SonarrTagSchema = v.object({
 	label: v.string(),
 });
 
-// Add options used for both persisted defaults and submitted add form values.
-export const SonarrAddOptionsSchema = v.object({
-	rootFolderPath: v.string(),
-	monitor: SonarrMonitorOptionSchema,
-	qualityProfileId: ProviderQualityProfileIdSchema,
-	seriesType: SonarrSeriesTypeSchema,
-	seasonFolder: v.boolean(),
-	searchForMissingEpisodes: v.boolean(),
-	searchForCutoffUnmetEpisodes: v.boolean(),
-	tags: v.array(ProviderTagIdSchema),
-});
-
 // Edit form values submitted from ani2arr before merging with the existing series.
 export const SonarrEditOptionsSchema = v.object({
 	monitored: v.boolean(),
@@ -206,18 +194,6 @@ export const SonarrEditOptionsSchema = v.object({
 	path: v.string(),
 	rootFolderPath: v.string(),
 	tags: v.array(ProviderTagIdSchema),
-});
-
-// RPC input for adding a mapped Sonarr series.
-export const AddSonarrSeriesInputSchema = v.object({
-	tvdbId: TvdbIdSchema,
-	options: SonarrAddOptionsSchema,
-});
-
-// RPC input for updating an existing Sonarr series.
-export const UpdateSonarrSeriesInputSchema = v.object({
-	seriesId: SonarrSeriesIdSchema,
-	options: SonarrEditOptionsSchema,
 });
 
 // Lean library cache row derived from SonarrSeries.
@@ -235,11 +211,4 @@ export const SonarrSeriesSnapshotSchema = v.object({
 			totalEpisodeCount: v.optional(v.number()),
 		}),
 	),
-});
-
-// Lookup cache row for Sonarr search/add candidates.
-export const SonarrLookupCacheRowSchema = v.object({
-	tvdbId: TvdbIdSchema,
-	series: SonarrLookupSeriesSchema,
-	fetchedAt: v.number(),
 });
