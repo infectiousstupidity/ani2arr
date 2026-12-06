@@ -12,8 +12,13 @@
   boundary: content scripts can read extension local storage.
 - Share Sonarr/Radarr code through plain values where behavior is identical;
   keep their library caches and RPC handlers separate intentionally.
-- Anti-churn: each PR must remove more lines than it adds or fix a reproduced
-  bug. Add a design document only when it replaces several existing ones.
+- Anti-churn: optimize for the smallest understandable resulting codebase.
+  Every change must provide a concrete benefit and avoid unnecessary code,
+  abstractions, dependencies and tests. Net line growth is acceptable when
+  justified by required behavior, correctness, security, readability or
+  demonstrated performance improvements. Never remove useful safeguards or
+  tests, compress readable code, or introduce unrelated cleanup to satisfy a
+  size target. Keep documentation consolidated.
 
 For current mapping behavior and boundaries, see [the mapping README](../src/mapping/README.md),
 which is the mapping source of truth.

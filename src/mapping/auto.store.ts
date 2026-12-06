@@ -172,16 +172,13 @@ function hasAutomaticAttempt(
 
 export async function setAutoResult(
 	token: AutomaticWriteToken,
-	...args: [
-		provider: Provider,
-		identity: SourceIdentity | AniListId,
-		result: AutoResult,
-		anilistId?: AniListId,
-		rejectedProviderIds?: readonly number[],
-	]
+	provider: Provider,
+	identity: SourceIdentity | AniListId,
+	result: AutoResult,
+	anilistId?: AniListId,
+	rejectedProviderIds?: readonly number[],
 ): Promise<boolean> {
 	return updateAutomaticStoreGuarded(token, (store) => {
-		const [provider, identity, result, anilistId, rejectedProviderIds] = args;
 		const record = getMutableRecord(store, identity, anilistId);
 		const slot = provider === "sonarr" ? "tvdbShow" : "tmdbMovie";
 		const lane = provider === "sonarr" ? "sonarrTvdb" : "radarrTmdbMovie";
@@ -250,15 +247,12 @@ export async function getSeerrAutoResult(
 
 export async function setSeerrAutoResult(
 	token: AutomaticWriteToken,
-	...args: [
-		identity: SourceIdentity,
-		mediaType: "movie" | "tv",
-		result: SeerrAutoResult,
-		anilistId?: AniListId,
-	]
+	identity: SourceIdentity,
+	mediaType: "movie" | "tv",
+	result: SeerrAutoResult,
+	anilistId?: AniListId,
 ): Promise<boolean> {
 	return updateAutomaticStoreGuarded(token, (store) => {
-		const [identity, mediaType, result, anilistId] = args;
 		const record = getMutableRecord(store, identity, anilistId);
 		const slot = mediaType === "movie" ? "tmdbMovie" : "tmdbShow";
 		const lane = mediaType === "movie" ? "seerrTmdbMovie" : "seerrTmdbShow";
