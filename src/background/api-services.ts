@@ -193,11 +193,16 @@ export const resolveSeerrAutomaticTarget = createSeerrAutoResolver({
 	getEffectiveTarget: ({ identity, mediaType, anilistId }) =>
 		mappingService.getSeerrMappingOutcome(identity, mediaType, anilistId),
 	getAutoResult: getSeerrAutoResult,
-	setAutoResult: async (...args) => {
-		const [, identity, , result, anilistId] = args;
+	setAutoResult: async (token, identity, mediaType, result, anilistId) => {
 		const isCurrent = captureResetGuard();
 		if (!isCurrent()) return false;
-		const stored = await setSeerrAutoResult(...args);
+		const stored = await setSeerrAutoResult(
+			token,
+			identity,
+			mediaType,
+			result,
+			anilistId,
+		);
 		if (!isCurrent()) return false;
 		if (stored && result.kind === "mapped") {
 			queueAutomaticMappingsRevision(identity, anilistId);

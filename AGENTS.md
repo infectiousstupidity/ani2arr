@@ -34,6 +34,8 @@ Ani2arr is a WXT browser extension for AniList, AniChart, and MyAnimeList pages 
 ## Code Rules
 
 - Prefer KISS and YAGNI. Do not add speculative abstractions.
+- Prefer direct signatures and cohesive inputs. Never pack arguments into rest
+  tuples or invent parameter objects, wrappers or helpers solely to pass lint.
 - A concise purpose comment is acceptable where useful.
 - Do not require duplicated file-path comments or comments that restate obvious code.
 - Mark temporary compatibility code with `LEGACY:` and the removal condition.

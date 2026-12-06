@@ -50,7 +50,7 @@ export default defineConfig([
 			complexity: ["error", 20],
 			"max-depth": ["error", 4],
 			"max-nested-callbacks": ["error", 4],
-			"max-params": ["error", { max: 4 }],
+			"max-params": ["error", { max: 6 }],
 		},
 	},
 
