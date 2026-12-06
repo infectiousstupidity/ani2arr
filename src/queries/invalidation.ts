@@ -22,34 +22,6 @@ function invalidateSupersededReads(
 	void queryClient.invalidateQueries({ queryKey });
 }
 
-export function invalidateAfterMappingChange(
-	queryClient: QueryClient,
-	input: { provider: Provider; source: SourceIdentity },
-): void {
-	queryClient.invalidateQueries({
-		queryKey: queryKeys.providerMediaStatusItem(input.provider, input.source),
-	});
-	queryClient.invalidateQueries({ queryKey: queryKeys.mappings() });
-	queryClient.invalidateQueries({
-		queryKey: queryKeys.mappingIdentitiesRoot(),
-	});
-	invalidateSupersededReads(queryClient, [
-		...queryKeys.mappingInspectionRoot(),
-		input.provider,
-	]);
-	queryClient.invalidateQueries({
-		queryKey: queryKeys.providerLookupRoot(input.provider),
-	});
-
-	if (input.provider === "radarr") {
-		queryClient.invalidateQueries({ queryKey: queryKeys.seerrTargetsRoot() });
-		invalidateSupersededReads(
-			queryClient,
-			queryKeys.seerrLinkedAniListEntriesRoot(),
-		);
-	}
-}
-
 export function invalidateAfterMappingsRevision(
 	queryClient: QueryClient,
 	anilistIds: readonly AniListId[] | null = null,
@@ -58,22 +30,21 @@ export function invalidateAfterMappingsRevision(
 		invalidateAfterScopedMappingsRevision(queryClient, anilistIds);
 		return;
 	}
-	void queryClient.cancelQueries({
-		queryKey: queryKeys.mappingInspectionRoot(),
-	});
-	queryClient.invalidateQueries({ queryKey: queryKeys.mappingRoot() });
-	queryClient.invalidateQueries({ queryKey: queryKeys.seerrTargetsRoot() });
+	invalidateSupersededReads(queryClient, queryKeys.mappingRoot());
+	invalidateSupersededReads(queryClient, queryKeys.seerrTargetsRoot());
 	invalidateSupersededReads(
 		queryClient,
 		queryKeys.seerrLinkedAniListEntriesRoot(),
 	);
 	for (const provider of PROVIDERS) {
-		queryClient.invalidateQueries({
-			queryKey: queryKeys.providerMediaStatusRoot(provider),
-		});
-		queryClient.invalidateQueries({
-			queryKey: queryKeys.providerLookupRoot(provider),
-		});
+		invalidateSupersededReads(
+			queryClient,
+			queryKeys.providerMediaStatusRoot(provider),
+		);
+		invalidateSupersededReads(
+			queryClient,
+			queryKeys.providerLookupRoot(provider),
+		);
 	}
 }
 

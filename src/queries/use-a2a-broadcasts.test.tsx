@@ -10,6 +10,9 @@ import { expect, it, vi } from "vitest";
 import { fakeBrowser } from "wxt/testing/fake-browser";
 import { storage } from "wxt/utils/storage";
 import { parseAniListId } from "@/anilist/types";
+import { getManualLayerRecord } from "@/mapping/manual.store";
+import { parseMyAnimeListId } from "@/myanimelist/types";
+import { mappingHandlers } from "@/rpc/handlers/mapping.handlers";
 import { useResetExtensionState } from "@/options-page/hooks/use-reset-extension-state";
 import { parseTmdbId } from "@/providers/schemas";
 import { seerrHandlers } from "@/rpc/handlers/seerr.handlers";
@@ -25,8 +28,14 @@ import {
 	SONARR_LIBRARY_REVISION_CHANGE_KEY,
 } from "@/rpc/revision-signals";
 import type { RequestInSeerrInput } from "@/rpc/types";
-import { normalizeSeerrMediaStatusRequest, queryKeys } from "./query-keys";
-import { useRequestInSeerr } from "./seerr";
+import { useSetManualMapping } from "./mapping";
+import {
+	normalizeRadarrStatusRequest,
+	normalizeSeerrMediaStatusRequest,
+	normalizeSeerrTargetRequest,
+	queryKeys,
+} from "./query-keys";
+import { useRequestInSeerr, useSetManualSeerrTarget } from "./seerr";
 import { useA2aBroadcasts } from "./use-a2a-broadcasts";
 
 const { requestMedia, listAllSeerrTargets, getMetadata, resetExtensionState } =
@@ -39,7 +48,7 @@ const { requestMedia, listAllSeerrTargets, getMetadata, resetExtensionState } =
 
 vi.mock("@/background/api-services", () => ({
 	seerrClient: { requestMedia },
-	mappingService: { listAllSeerrTargets },
+	mappingService: { listAllSeerrTargets, getLinkedAniListIds: async () => [] },
 	anilistMetadataStore: { getMetadata },
 }));
 vi.mock("@/background/provider-config", () => ({
@@ -49,7 +58,11 @@ vi.mock("@/background/provider-config", () => ({
 	}),
 }));
 vi.mock("@/rpc", () => ({
-	getAni2arrApi: () => ({ ...seerrHandlers, resetExtensionState }),
+	getAni2arrApi: () => ({
+		...seerrHandlers,
+		...mappingHandlers,
+		resetExtensionState,
+	}),
 }));
 
 const input = {
@@ -172,6 +185,176 @@ it("refetches the requested media in both contexts without repeating the origin'
 		receiver.clear();
 	}
 });
+
+it.each([
+	["Radarr", "revision first", false],
+	["Radarr", "response first", false],
+	["Radarr", "notification failed", false],
+	["Seerr", "revision first", false],
+	["Seerr", "response first", false],
+	["Seerr", "notification failed", false],
+	["Radarr", "revision first", true],
+] as const)(
+	"refreshes each affected query once after a %s mapping write (%s; pending first read: %s)",
+	async (surface, outcome, pendingFirstRead) => {
+		vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+		const anilist = { source: "anilist", id: parseAniListId(123) } as const;
+		const mal = { source: "mal", id: parseMyAnimeListId(456) } as const;
+		const movie = { mediaType: "movie", tmdbId: parseTmdbId(789) } as const;
+		await fakeBrowser.storage.local.set({
+			"mapping:upstream": {
+				version: 1,
+				fetchedAt: Date.now(),
+				records: { "mal:456": { facts: {}, linkedAniListId: anilist.id } },
+			},
+		});
+
+		const local = fakeBrowser.storage.local;
+		const set = local.set.bind(local);
+		const revisionError = new Error("Could not write revision");
+		let deliverRevision: (() => Promise<void>) | undefined;
+		const write = vi.spyOn(local, "set").mockImplementation(async (items) => {
+			if (MAPPINGS_REVISION_CHANGE_KEY in items) {
+				if (outcome === "notification failed") throw revisionError;
+				if (outcome === "response first") {
+					// The fake browser normally dispatches before set() resolves.
+					deliverRevision = () => set(items);
+					return;
+				}
+			}
+			await set(items);
+		});
+
+		// Hold the first refresh open so a duplicate invalidation can restart it.
+		const releaseRead = Promise.withResolvers<void>();
+		const oldRead = Promise.withResolvers<null>();
+		const keys = [
+			queryKeys.seerrLinkedAniListEntries(movie),
+			queryKeys.seerrTarget(
+				normalizeSeerrTargetRequest({ source: anilist, mediaType: "movie" }),
+			),
+			...[anilist, mal].map((source) =>
+				queryKeys.providerMediaStatus(
+					"radarr",
+					normalizeRadarrStatusRequest({ source }),
+				),
+			),
+		];
+		const clients = [new QueryClient(), new QueryClient()];
+		const queries = clients.flatMap((client, index) =>
+			keys.map((key) => {
+				const starts = vi.fn(async () => {
+					const record = await getManualLayerRecord(anilist);
+					await releaseRead.promise;
+					return record?.facts.tmdbMovie ?? null;
+				});
+				if (pendingFirstRead)
+					starts.mockImplementationOnce(() => oldRead.promise);
+				const observer = new QueryObserver(client, {
+					queryKey: key,
+					queryFn: starts,
+					...(pendingFirstRead ? {} : { initialData: null }),
+					staleTime: Infinity,
+				});
+				return {
+					client,
+					key,
+					starts,
+					stop: observer.subscribe(() => {}),
+					origin: index === 0,
+				};
+			}),
+		);
+		let mutate: (() => Promise<{ ok: true }>) | undefined;
+		function Origin() {
+			useA2aBroadcasts();
+			const { mutateAsync: setMapping } = useSetManualMapping();
+			const { mutateAsync: setTarget } = useSetManualSeerrTarget();
+			useEffect(() => {
+				mutate = () =>
+					surface === "Radarr"
+						? setMapping({
+								provider: "radarr",
+								providerId: movie.tmdbId,
+								source: mal,
+							})
+						: setTarget({ ...movie, source: mal });
+			}, [setMapping, setTarget]);
+			return null;
+		}
+		const root = createRoot(document.createElement("div"));
+		const mount = () =>
+			root.render(
+				<>
+					<QueryClientProvider client={clients[0]!}>
+						<Origin />
+					</QueryClientProvider>
+					<QueryClientProvider client={clients[1]!}>
+						<Receiver />
+					</QueryClientProvider>
+				</>,
+			);
+		try {
+			await act(async () => mount());
+			await act(async () => {
+				if (!mutate) throw new Error("Origin was not mounted");
+				await (outcome === "notification failed"
+					? expect(mutate()).rejects.toBe(revisionError)
+					: expect(mutate()).resolves.toEqual({ ok: true }));
+				if (outcome === "response first") {
+					if (!deliverRevision) throw new Error("Expected a delayed revision");
+					await deliverRevision();
+				}
+			});
+			const beforeWrite = pendingFirstRead ? 1 : 0;
+			expect(queries.map(({ starts }) => starts.mock.calls.length)).toEqual(
+				queries.map(
+					({ origin }) =>
+						beforeWrite + (origin || outcome !== "notification failed" ? 1 : 0),
+				),
+			);
+			releaseRead.resolve();
+			await vi.waitFor(() => {
+				for (const { client, key, origin } of queries) {
+					expect(client.getQueryData(key)).toBe(
+						origin || outcome !== "notification failed" ? movie.tmdbId : null,
+					);
+				}
+			});
+
+			if (pendingFirstRead) {
+				await act(async () => oldRead.resolve(null));
+				for (const { client, key } of queries) {
+					expect(client.getQueryData(key)).toBe(movie.tmdbId);
+				}
+			}
+
+			// An independent write must still refresh both contexts, even after fallback.
+			write.mockRestore();
+			await act(async () =>
+				mappingHandlers.clearManualMapping({
+					source: anilist,
+					provider: "radarr",
+				}),
+			);
+			await vi.waitFor(() => {
+				for (const { client, key, starts, origin } of queries) {
+					expect(starts).toHaveBeenCalledTimes(
+						beforeWrite +
+							(!origin && outcome === "notification failed" ? 1 : 2),
+					);
+					expect(client.getQueryData(key)).toBeNull();
+				}
+			});
+		} finally {
+			oldRead.resolve(null);
+			releaseRead.resolve();
+			await act(async () => root.unmount());
+			for (const { stop } of queries) stop();
+			for (const client of clients) client.clear();
+		}
+	},
+);
 
 it("discards previous connection data and pending results in both contexts", async () => {
 	vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
