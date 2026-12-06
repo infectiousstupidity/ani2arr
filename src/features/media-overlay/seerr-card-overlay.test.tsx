@@ -89,7 +89,6 @@ it("enables floating actions when the card is already hovered or focused", async
 	document.body.append(card);
 	const matches = vi.spyOn(card, "matches").mockReturnValue(true);
 	const root = createRoot(target);
-	// eslint-disable-next-line testing-library/no-unnecessary-act
 	await act(async () => {
 		root.render(<SeerrCardStackActions {...props} observeTarget={target} />);
 	});
@@ -109,7 +108,6 @@ it("enables floating actions after engagement with the card ancestor", async () 
 	card.append(target);
 	document.body.append(card);
 	const root = createRoot(target);
-	// eslint-disable-next-line testing-library/no-unnecessary-act
 	await act(async () => {
 		root.render(<SeerrCardStackActions {...props} observeTarget={target} />);
 	});
