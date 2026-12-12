@@ -17,6 +17,7 @@ import { createDefaultPublicOptions } from "@/settings/schema";
 import { BulkReview } from "./bulk-review";
 
 const rpc = {
+	submitSeerrTarget: vi.fn<Ani2arrApi["submitSeerrTarget"]>(),
 	getSeerrPreview: vi.fn<Ani2arrApi["getSeerrPreview"]>(),
 	getBulkPreview: vi.fn<Ani2arrApi["getBulkPreview"]>(),
 	addBulkTarget: vi.fn<Ani2arrApi["addBulkTarget"]>(),
@@ -142,8 +143,150 @@ async function click(name: string) {
 	await act(() => vi.advanceTimersByTimeAsync(10));
 }
 
-it("keeps a Seerr selection read-only, deduplicates overlapping seasons and never widens whole-series scope", async () => {
+const destination = {
+	server: "https://seerr.example",
+	requester: "Member",
+	revision: "session-one",
+};
+function readyRequests() {
 	rpc.getSeerrPreview.mockImplementation(async (sources) => ({
+		destination,
+		remaining: { tv: 3, movie: 1 },
+		rows: sources.map(({ anilistId, format }) => ({
+			anilistId,
+			format,
+			seasonYear: 2024,
+			tmdbId: 42,
+			status: "ready",
+			...(format === "MOVIE"
+				? { mediaType: "movie" as const }
+				: {
+						mediaType: "tv" as const,
+						seasons: anilistId === 1 ? [1, 2] : [2, 3],
+						missing: anilistId === 1 ? [2] : [2, 3],
+					}),
+		})),
+	}));
+}
+it("submits only confirmed Seerr groups serially and credits the receipt, not every reviewed season", async () => {
+	readyRequests();
+	const pending =
+		Promise.withResolvers<
+			Awaited<ReturnType<Ani2arrApi["submitSeerrTarget"]>>
+		>();
+	rpc.submitSeerrTarget
+		.mockReturnValueOnce(pending.promise)
+		.mockResolvedValueOnce({ status: "approved", requestId: 18 });
+	await render([first, sequel, film], {}, "seerr");
+	expect(rpc.submitSeerrTarget).not.toHaveBeenCalled();
+	await click("Request 2 items");
+	expect(rpc.submitSeerrTarget).toHaveBeenCalledTimes(1);
+	expect(rpc.submitSeerrTarget.mock.calls[0]?.[0]).toMatchObject({
+		destination,
+		mediaType: "tv",
+		tmdbId: 42,
+		seasons: [2, 3],
+		budget: { movie: 1, tv: 2 },
+	});
+	await act(async () => {
+		pending.resolve({
+			status: "pending",
+			requestId: 17,
+			created: [3],
+			covered: [2],
+		});
+		await vi.advanceTimersByTimeAsync(20);
+	});
+	expect(rpc.submitSeerrTarget.mock.calls[1]?.[0]).toMatchObject({
+		mediaType: "movie",
+		tmdbId: 42,
+		seasons: [],
+		budget: { tv: 0, movie: 1 },
+	});
+	expect(host.textContent).toContain("Pending approval");
+	expect(host.textContent).toContain("Created seasons: 3");
+	expect(host.textContent).toContain("Already covered: 2");
+	expect(host.textContent).toContain("Approved");
+	expect(rpc.addBulkTarget).not.toHaveBeenCalled();
+	expect(rpc.getBulkPreview).not.toHaveBeenCalled();
+});
+it("never replays a lost Seerr receipt or dispatches its remaining groups without new review", async () => {
+	readyRequests();
+	rpc.submitSeerrTarget
+		.mockRejectedValueOnce(new Error("port closed"))
+		.mockResolvedValueOnce({ status: "pending", requestId: 1 });
+	await render([first, film], {}, "seerr");
+	await click("Request 2 items");
+	expect(host.textContent).toContain("Uncertain");
+	expect(host.textContent).not.toContain("Review failures");
+	await click("Review remaining");
+	expect(rpc.getSeerrPreview).toHaveBeenLastCalledWith([film]);
+	expect(rpc.submitSeerrTarget).toHaveBeenCalledTimes(1);
+	await click("Request 1 item");
+	expect(rpc.submitSeerrTarget.mock.calls.map(([op]) => op.mediaType)).toEqual([
+		"tv",
+		"movie",
+	]);
+	expect(host.textContent).toContain("Uncertain");
+});
+it("allows a disjoint season retry after only part of a failed group succeeds", async () => {
+	rpc.getSeerrPreview.mockImplementation(async (sources) => ({
+		destination,
+		remaining: { tv: null, movie: null },
+		rows: sources.map(({ anilistId, format }) => ({
+			anilistId,
+			format,
+			seasonYear: 2024,
+			mediaType: "tv",
+			tmdbId: 42,
+			status: "ready",
+			seasons: [Number(anilistId)],
+			missing: [Number(anilistId)],
+		})),
+	}));
+	rpc.submitSeerrTarget
+		.mockResolvedValueOnce({ status: "failed" })
+		.mockResolvedValue({ status: "pending" });
+	await render([first, sequel], {}, "seerr");
+	await click("Request 1 item");
+	await click("Review failures");
+	act(() =>
+		host
+			.querySelector<HTMLInputElement>('[aria-label="Include Meridian II"]')!
+			.click(),
+	);
+	await click("Request 1 item");
+	await click("Review failures");
+	await click("Request 1 item");
+	expect(rpc.submitSeerrTarget.mock.calls.map(([op]) => op.seasons)).toEqual([
+		[1, 2],
+		[1],
+		[2],
+	]);
+});
+it("stops the Seerr run on a hide and redacts its late receipt", async () => {
+	readyRequests();
+	const pending =
+		Promise.withResolvers<
+			Awaited<ReturnType<Ani2arrApi["submitSeerrTarget"]>>
+		>();
+	rpc.submitSeerrTarget.mockReturnValueOnce(pending.promise);
+	await render([first, film], {}, "seerr");
+	await click("Request 2 items");
+	await render([first, film], { 1: first.title }, "seerr");
+	await act(async () => {
+		pending.resolve({ status: "pending", requestId: 2, created: [2] });
+		await vi.advanceTimersByTimeAsync(20);
+	});
+	expect(rpc.submitSeerrTarget).toHaveBeenCalledTimes(1);
+	expect(host.textContent).not.toContain(first.title);
+	expect(host.textContent).not.toContain("Request #2");
+	expect(host.textContent).not.toContain("Created seasons");
+	expect(host.textContent).toContain("Stopped");
+});
+it("deduplicates overlapping seasons and never widens whole-series scope", async () => {
+	rpc.getSeerrPreview.mockImplementation(async (sources) => ({
+		destination,
 		remaining: { movie: null, tv: 1 },
 		rows: sources.map(({ anilistId, format }) => ({
 			anilistId,
@@ -163,10 +306,11 @@ it("keeps a Seerr selection read-only, deduplicates overlapping seasons and neve
 	}));
 	const sources = [first, sequel, film];
 	await render(sources, {}, "seerr");
-	expect(host.textContent).toContain("No requests will be sent");
+	expect(rpc.submitSeerrTarget).not.toHaveBeenCalled();
 	expect(host.textContent).toContain("Movies: 1 selected");
 	expect(host.textContent).toContain("Eligible TV seasons: 2 selected");
 	expect(host.textContent).toContain("Over quota");
+	expect(button("Request 2 items").disabled).toBe(true);
 	act(() =>
 		host
 			.querySelector<HTMLInputElement>('[aria-label="Include Meridian II"]')!
@@ -174,6 +318,7 @@ it("keeps a Seerr selection read-only, deduplicates overlapping seasons and neve
 	);
 	expect(host.textContent).toContain("requires the whole series");
 	expect(host.textContent).toContain("Missing seasons: 2");
+	expect(button("Request 2 items").disabled).toBe(true);
 	expect(host.textContent).not.toContain("Over quota");
 	toggleFilter("MOVIE");
 	expect(host.textContent).not.toContain("TV · TMDB");

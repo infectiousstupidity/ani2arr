@@ -17,6 +17,10 @@ Released: Unreleased
   exclude titles and see how many distinct entries will be created. Existing
   entries are skipped, not edited. Stop remaining additions or review failures
   separately. (#192, direct additions only)
+- Filter the review by format and season year. (#194)
+- Review and send Seerr movie and TV requests from AniList. Shared seasons
+  count once. Check the requester, quota and missing seasons before sending,
+  then see request IDs, approval status and interruptions. (#193)
 - Added MyAnimeList support: ani2arr actions on MyAnimeList anime pages and on
   MyAnimeList seasonal, ranking, and search listings.
 - Added MyAnimeList metadata lookups through the public Jikan API, cached
@@ -50,7 +54,8 @@ Released: Unreleased
 ### Notes
 
 - **Select loaded** is not an entire season or a complete search. Bulk Seerr
-  requests are not included. Individual requests remain available.
+  requests require a verified browser session on Seerr 3.5.2. API keys remain
+  available for individual requests.
 - Bulk adds use existing tags only. Immediate searches are off unless selected
   for this run. Radarr does not monitor collections. Sonarr monitoring applies
   to the series, which may include episodes from hidden installments.

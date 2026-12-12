@@ -5,7 +5,11 @@ import {
 	registerService,
 	type ProxyServiceKey,
 } from "@webext-core/proxy-service";
-import type { SeerrPreview } from "./seerr-preview";
+import type {
+	SeerrPreview,
+	SeerrOperation,
+	SeerrResult,
+} from "./seerr-preview";
 import type {
 	BulkOperation,
 	BulkPreview,
@@ -80,6 +84,10 @@ export interface Ani2arrApi {
 	}): Promise<void>;
 	getBulkPreview(sources: BulkSource[]): Promise<BulkPreview>;
 	getSeerrPreview(sources: BulkSource[]): Promise<SeerrPreview>;
+	submitSeerrTarget(
+		operation: SeerrOperation,
+		origin: string,
+	): Promise<SeerrResult>;
 	addBulkTarget(input: BulkOperation): Promise<BulkResult>;
 	getSeriesStatus(input: StatusInput): Promise<GetSeriesStatusOutput>;
 	getMovieStatus(input: StatusInput): Promise<GetMovieStatusOutput>;

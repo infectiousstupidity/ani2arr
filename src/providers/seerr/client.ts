@@ -89,6 +89,7 @@ export class SeerrClient {
 	public async requestMedia(
 		payload: SeerrRequestPayload,
 		connection: SeerrConnection,
+		beforeSend?: (signal: AbortSignal) => Promise<void>,
 	) {
 		const generation = this.connectionGeneration;
 		// Seerr v3.5.2 middleware/auth.ts uses user 1 for API keys without X-API-User.
@@ -120,6 +121,14 @@ export class SeerrClient {
 						);
 					}
 					if (!response.ok) {
+						// A reviewed request uses the HTTP status, never the optional error body.
+						if (beforeSend)
+							throw createError(
+								ErrorCode.API_ERROR,
+								"Seerr returned " + response.status,
+								"Seerr did not confirm the request.",
+								{ status: response.status },
+							);
 						if (
 							connection.auth.mode === "session" &&
 							isAccessDenied(response)
@@ -130,6 +139,7 @@ export class SeerrClient {
 					}
 					return readCreatedRequest(response, payload, requesterId);
 				},
+				beforeSend,
 			);
 		} finally {
 			// A lost reply or duplicate can also mean that cached coverage is stale.
@@ -291,11 +301,36 @@ export class SeerrClient {
 		});
 	}
 
+	private prepareRequest(
+		connection: SeerrConnection,
+		options: SeerrRequestOptions,
+		signal: AbortSignal,
+		csrfToken?: string | null,
+	): RequestInit {
+		const { json, ...fetchOptions } = options;
+		const body = json === undefined ? undefined : JSON.stringify(json);
+		const headers = new Headers(fetchOptions.headers);
+		if (connection.auth.mode === "apiKey") {
+			headers.set("X-Api-Key", connection.auth.apiKey);
+		}
+		if (csrfToken) headers.set(SEERR_XSRF_HEADER_NAME, csrfToken);
+		if (body !== undefined) headers.set("Content-Type", "application/json");
+
+		return {
+			...fetchOptions,
+			headers,
+			credentials: connection.auth.mode === "session" ? "include" : "omit",
+			referrerPolicy: "no-referrer",
+			signal,
+			...(body === undefined ? {} : { body }),
+		};
+	}
 	private async request<T>(
 		endpoint: string,
 		connection: SeerrConnection,
 		options: SeerrRequestOptions,
 		readResponse: (response: Response) => Promise<T>,
+		beforeSend?: (signal: AbortSignal) => Promise<void>,
 	): Promise<T> {
 		assertConfiguredConnection(connection);
 
@@ -309,35 +344,25 @@ export class SeerrClient {
 
 		const controller = new AbortController();
 		const timeout = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+		let sent = false;
 		let responseReceived = false;
 
 		try {
-			const { json, ...fetchOptions } = options;
-			const body = json === undefined ? undefined : JSON.stringify(json);
-			const headers = new Headers(fetchOptions.headers);
-			if (connection.auth.mode === "apiKey") {
-				headers.set("X-Api-Key", connection.auth.apiKey);
-			}
-			if (
+			const csrfToken =
 				connection.auth.mode === "session" &&
-				isStateChangingMethod(fetchOptions.method)
-			) {
-				const csrfToken = await this.getCsrfToken(connection.url).catch(
-					() => null,
-				);
-				if (csrfToken) headers.set(SEERR_XSRF_HEADER_NAME, csrfToken);
-			}
-			if (body !== undefined) headers.set("Content-Type", "application/json");
+				isStateChangingMethod(options.method)
+					? await this.getCsrfToken(connection.url).catch(() => null)
+					: null;
+			const requestOptions = this.prepareRequest(
+				connection,
+				options,
+				controller.signal,
+				csrfToken,
+			);
 
-			const requestOptions: RequestInit = {
-				...fetchOptions,
-				headers,
-				credentials: connection.auth.mode === "session" ? "include" : "omit",
-				referrerPolicy: "no-referrer",
-				signal: controller.signal,
-				...(body === undefined ? {} : { body }),
-			};
-
+			if (beforeSend) await beforeSend(controller.signal);
+			else controller.signal.throwIfAborted();
+			sent = true;
 			const response = await fetch(
 				buildSeerrApiUrl(connection.url, endpoint),
 				requestOptions,
@@ -346,6 +371,7 @@ export class SeerrClient {
 			return await readResponse(response);
 		} catch (error) {
 			if (
+				sent &&
 				options.method === "POST" &&
 				(!responseReceived || controller.signal.aborted)
 			) {

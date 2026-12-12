@@ -136,6 +136,18 @@ describe("SeerrClient", () => {
 		expect(fetchMock).toHaveBeenCalledTimes(1);
 	});
 
+	it("aborts a reviewed request if its final guard fails while preparing the POST", async () => {
+		fetchMock.mockResolvedValueOnce(createAccountResponse());
+		const token = vi.fn(async () => null);
+		const client = createClient(true, token);
+		await expect(
+			client.requestMedia(movieRequest, sessionConnection, async () => {
+				expect(token).toHaveBeenCalledOnce();
+				throw new Error("Review changed");
+			}),
+		).rejects.toThrow("Review changed");
+		expect(fetchMock).toHaveBeenCalledTimes(1);
+	});
 	it("preflights session identity before creating a request", async () => {
 		fetchMock
 			.mockResolvedValueOnce(createAccountResponse())
