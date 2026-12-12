@@ -2,12 +2,21 @@
 
 All notable user-facing changes to ani2arr are documented in this file.
 
-## v2.2.0 - MyAnimeList support added
+## v2.2.0 - MyAnimeList support and AniList browse actions
 
 Released: Unreleased
 
 ### Added
 
+- Hide titles on AniList anime search and browse pages without changing your
+  AniList account or library. Undo a hide, reveal hidden titles temporarily,
+  or restore them by title or ID under **UI & Actions**. (#191)
+- Select individual titles or all loaded results on AniList. Loading another
+  page does not select the new cards. (#195)
+- Review selected titles before adding them to Sonarr and Radarr. Check matches,
+  exclude titles and see how many distinct entries will be created. Existing
+  entries are skipped, not edited. Stop remaining additions or review failures
+  separately. (#192, direct additions only)
 - Added MyAnimeList support: ani2arr actions on MyAnimeList anime pages and on
   MyAnimeList seasonal, ranking, and search listings.
 - Added MyAnimeList metadata lookups through the public Jikan API, cached
@@ -40,8 +49,14 @@ Released: Unreleased
 
 ### Notes
 
-- Existing Sonarr, Radarr, Seerr, AniList, and AniChart behavior is unchanged,
-  apart from the fixes above.
+- **Select loaded** is not an entire season or a complete search. Bulk Seerr
+  requests are not included. Individual requests remain available.
+- Bulk adds use existing tags only. Immediate searches are off unless selected
+  for this run. Radarr does not monitor collections. Sonarr monitoring applies
+  to the series, which may include episodes from hidden installments.
+- Keep the tab open. Stopping cannot undo an addition already sent. Verify
+  uncertain results in the library before trying again. Browsers without the
+  Navigation API require a separate confirmation for each addition.
 - Settings, mappings, and manual Seerr targets carry over through the automatic
   migration; no reconfiguration is expected.
 - The version was bumped to a minor release because a new optional integration

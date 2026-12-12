@@ -43,11 +43,13 @@ It is built for self-hosted media users who browse anime on AniList, AniChart, o
 
 ## Hide and select anime on AniList
 
-On [Browse anime](https://anilist.co/search/anime), hover or focus a card to hide it. Use **Undo hide**, **Show hidden**, or search for the title or ID in the extension's UI settings to restore it. Hiding is local. It does not change your AniList account or your library.
+On [Browse anime](https://anilist.co/search/anime), hover or focus a card to hide it. Use **Undo hide** to reverse a hide. **Show hidden** temporarily reveals hidden cards without selecting them. To restore a title later, search by title or ID in **UI & Actions**. Hiding is local. It does not change your AniList account or your library.
 
 Choose **Select** to pick titles, or **Select loaded** to select the cards already loaded on this page. This does not fetch an entire season. New results stay unselected. Changing the search or leaving selection mode clears your selection.
 
-Review the matches and monitoring settings before adding. Two installments may create just one Sonarr series, which can include episodes from hidden titles. Existing entries are never edited. Radarr won't monitor collections, and immediate searches are off unless you opt in for this run. On browsers without the Navigation API, confirm each addition separately using the remaining-items review. Keep the tab open. Stopping prevents further additions but cannot undo one already sent. If the result is uncertain, check the library before trying again.
+Review the matches and monitoring settings before adding. Two installments may create just one Sonarr series, which can include episodes from hidden titles. Existing entries are never edited. Radarr won't monitor collections, and immediate searches are off unless you opt in for this run. Only existing tags are supported. Bulk requests through Seerr are not included.
+
+On browsers without the Navigation API, confirm each addition separately using **Review remaining**. Keep the tab open. Stopping prevents further additions but cannot undo one already sent. If the result is uncertain, check the library before trying again.
 
 ## Supported providers
 
