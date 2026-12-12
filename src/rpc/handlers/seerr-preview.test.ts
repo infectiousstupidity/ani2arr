@@ -319,14 +319,16 @@ it("discards a confirmation when storage changes while preparing the POST, even 
 });
 it("reports definitive session rejection as failed, not a lost receipt", async () => {
 	const operation = await reviewedSeries();
+	const rejection = Response.json({}, { status: 401 });
 	post.mockImplementationOnce(() => {
 		responses["auth/me"] = {};
-		return Response.json({}, { status: 401 });
+		return rejection;
 	});
 	expect(await submitSeerrTarget(operation, "tab")).toMatchObject({
 		status: "failed",
 		stop: true,
 	});
+	expect(rejection.bodyUsed).toBe(false);
 	expect(post).toHaveBeenCalledOnce();
 });
 it("stops as covered without posting when both remaining seasons become available", async () => {

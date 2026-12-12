@@ -121,8 +121,15 @@ export class SeerrClient {
 						);
 					}
 					if (!response.ok) {
+						// A reviewed request uses the HTTP status, never the optional error body.
+						if (beforeSend)
+							throw createError(
+								ErrorCode.API_ERROR,
+								"Seerr returned " + response.status,
+								"Seerr did not confirm the request.",
+								{ status: response.status },
+							);
 						if (
-							!beforeSend &&
 							connection.auth.mode === "session" &&
 							isAccessDenied(response)
 						) {
