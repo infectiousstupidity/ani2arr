@@ -3,10 +3,7 @@
 
 import type { SeerrSeasonStatus } from "@/providers/seerr/types";
 import Pill from "@/shared/ui/primitives/pill";
-import {
-	getSeerrSeasonDisplayTitle,
-	isSelectableSeerrSeason,
-} from "./seerr-selection";
+import { getSeerrSeasonDisplayTitle } from "./seerr-selection";
 
 type PillTone =
 	"muted" | "success" | "warning" | "info" | "accent" | "blue" | "default";
@@ -24,6 +21,9 @@ function getSeasonStatusLabel(
 		case "pending":
 		case "processing": {
 			return "Requested";
+		}
+		case "failed": {
+			return "Request failed";
 		}
 		case "deleted": {
 			return "Deleted";
@@ -51,6 +51,7 @@ function getStatusTone(
 		case "pending":
 		case "processing":
 		case "partial":
+		case "failed":
 		case "deleted":
 		case "deleted-or-blocked": {
 			return "warning";
@@ -85,7 +86,7 @@ export function SeerrSeasonRows(props: {
 		<div className="flex flex-col gap-2">
 			{seasons.map((season) => {
 				const checked = selected.has(season.seasonNumber);
-				const selectable = isSelectableSeerrSeason(season);
+				const selectable = season.requestable;
 				const label = getSeerrSeasonDisplayTitle(season);
 
 				return (

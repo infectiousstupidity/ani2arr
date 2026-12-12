@@ -385,7 +385,7 @@ export function BulkReview({
 			<Dialog.Portal container={container}>
 				<Dialog.Overlay className="a2a-modal-overlay fixed inset-0 z-[2147483598] bg-black/60" />
 				<Dialog.Content
-					className="fixed inset-0 z-[2147483599] m-auto flex max-h-dvh w-full max-w-250 flex-col overflow-y-auto bg-bg-primary p-4 text-sm text-text-primary shadow-2xl md:h-[80dvh] md:rounded-2xl md:p-7 [&_button:focus-visible]:underline [&_input:focus-visible]:scale-125"
+					className="fixed inset-0 z-[2147483599] m-auto flex max-h-dvh w-full max-w-250 flex-col overflow-y-auto bg-bg-primary p-4 text-sm text-text-primary shadow-2xl md:h-[80dvh] md:rounded-2xl md:p-7 [&_button:focus-visible]:underline [&_input:focus-visible]:outline-2! [&_input:focus-visible]:outline-text-primary! [&_input:focus-visible]:-outline-offset-2!"
 					onKeyDownCapture={wrapReviewFocus}
 					onWheel={(event) => event.stopPropagation()}
 					onTouchMove={(event) => event.stopPropagation()}

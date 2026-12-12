@@ -53,6 +53,7 @@ export type SeerrMediaStatus =
 	| "not-requested"
 	| "pending"
 	| "processing"
+	| "failed"
 	| "partial"
 	| "available"
 	| "deleted-or-blocked"

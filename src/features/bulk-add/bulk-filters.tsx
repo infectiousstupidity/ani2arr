@@ -60,6 +60,7 @@ export function useBulkFilters<T extends BulkEvidence>(rows: readonly T[]) {
 			matches.push(row);
 		}
 	}
+	const inactive = formats.size === 0 && years.size === 0;
 	const controls = (
 		<div className="grid shrink-0 items-start gap-2 pb-3 text-xs md:grid-cols-[1fr_1fr_auto]">
 			{filterOptions(
@@ -77,8 +78,10 @@ export function useBulkFilters<T extends BulkEvidence>(rows: readonly T[]) {
 			<Button
 				size="sm"
 				variant="outline"
-				disabled={formats.size === 0 && years.size === 0}
+				aria-disabled={inactive}
+				className="aria-disabled:cursor-default aria-disabled:opacity-50"
 				onClick={() => {
+					if (inactive) return;
 					setFormats(new Set());
 					setYears(new Set());
 				}}
