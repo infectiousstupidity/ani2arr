@@ -5,6 +5,12 @@ import {
 	registerService,
 	type ProxyServiceKey,
 } from "@webext-core/proxy-service";
+import type {
+	BulkOperation,
+	BulkPreview,
+	BulkResult,
+	BulkSource,
+} from "./bulk";
 import type { AniListId, AniListMedia } from "@/anilist/types";
 import type { SourceIdentity } from "@/mapping/source-identity";
 import type { MyAnimeListId } from "@/myanimelist/types";
@@ -67,6 +73,12 @@ import type {
 } from "./types";
 
 export interface Ani2arrApi {
+	setAnimeHidden(input: {
+		anilistId: AniListId;
+		title: string | null;
+	}): Promise<void>;
+	getBulkPreview(sources: BulkSource[]): Promise<BulkPreview>;
+	addBulkTarget(input: BulkOperation): Promise<BulkResult>;
 	getSeriesStatus(input: StatusInput): Promise<GetSeriesStatusOutput>;
 	getMovieStatus(input: StatusInput): Promise<GetMovieStatusOutput>;
 	addToSonarr(input: AddSonarrInput): Promise<SonarrSeries>;

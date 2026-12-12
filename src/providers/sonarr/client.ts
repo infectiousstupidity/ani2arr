@@ -104,10 +104,12 @@ export class SonarrClient extends ProviderApiClient {
 	public async addSeries(
 		payload: SonarrAddSeriesPayload,
 		credentials: ProviderCredentials,
+		beforeSend?: () => void,
 	): Promise<SonarrSeries> {
 		const json = await this.requestJson("series", credentials, {
 			method: "POST",
 			json: payload,
+			...(beforeSend && { beforeSend }),
 		});
 		return v.parse(SonarrSeriesSchema, json);
 	}

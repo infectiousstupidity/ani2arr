@@ -14,8 +14,13 @@ import { usePublicOptions } from "@/queries/options";
 import { useA2aBroadcasts } from "@/queries/use-a2a-broadcasts";
 import { useTheme } from "@/shared/hooks/use-theme";
 import type { MappingIdentity } from "@/rpc/types";
+import { providerOverlaysEnabled } from "./browse-card-provider";
 import { BrowseCardOverlay } from "./browse-card-overlay";
-import { useBrowseCardTargets } from "./use-browse-card-targets";
+import type { PublicOptions } from "@/settings/types";
+import {
+	useBrowseCardTargets,
+	type BrowseCardTarget,
+} from "./use-browse-card-targets";
 import type { BrowseAdapter } from "./types";
 
 export interface BrowseOverlaysProps {
@@ -45,17 +50,35 @@ export function BrowseOverlays({
 	adapter,
 	portalContainer,
 }: BrowseOverlaysProps): React.ReactElement {
+	const { data: publicOptions } = usePublicOptions();
+	const targets = useBrowseCardTargets(
+		adapter,
+		providerOverlaysEnabled(publicOptions),
+	);
+	return (
+		<ProviderOverlays
+			adapter={adapter}
+			portalContainer={portalContainer}
+			publicOptions={publicOptions}
+			targets={targets}
+		/>
+	);
+}
+
+export function ProviderOverlays({
+	adapter,
+	portalContainer,
+	targets,
+	publicOptions,
+}: BrowseOverlaysProps & {
+	targets: readonly BrowseCardTarget[];
+	publicOptions: PublicOptions | undefined;
+}) {
 	const hostRef = useRef<HTMLDivElement>(null);
 	const mediaModal = useMediaModalState();
 	useTheme(hostRef);
 	useA2aBroadcasts();
-
-	const { data: publicOptions } = usePublicOptions();
-	const overlaysEnabled =
-		(publicOptions?.ui.browseCards.sonarr.enabled ?? true) ||
-		(publicOptions?.ui.browseCards.radarr.enabled ?? true) ||
-		(publicOptions?.ui.browseCards.seerr.enabled ?? true);
-	const targets = useBrowseCardTargets(adapter, overlaysEnabled);
+	const overlaysEnabled = providerOverlaysEnabled(publicOptions);
 	const sourcesMissingAniListIds = useMemo(
 		() =>
 			targets.flatMap((target) =>

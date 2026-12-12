@@ -76,7 +76,7 @@ export async function addSonarrSeries(
 	return deps.client.addSeries(payload, input.credentials);
 }
 
-async function resolveSonarrAddPayload(input: {
+export async function resolveSonarrAddPayload(input: {
 	client: SonarrClient;
 	credentials: ProviderCredentials;
 	defaults: SonarrFormState;

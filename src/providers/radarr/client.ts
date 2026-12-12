@@ -92,10 +92,12 @@ export class RadarrClient extends ProviderApiClient {
 	public async addMovie(
 		payload: RadarrAddMoviePayload,
 		credentials: ProviderCredentials,
+		beforeSend?: () => void,
 	): Promise<RadarrMovie> {
 		const json = await this.requestJson("movie", credentials, {
 			method: "POST",
 			json: payload,
+			...(beforeSend && { beforeSend }),
 		});
 		return v.parse(RadarrMovieSchema, json);
 	}

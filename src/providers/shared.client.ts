@@ -10,6 +10,7 @@ const REQUEST_TIMEOUT_MS = 15_000;
 
 type ProviderRequestOptions = Omit<RequestInit, "body"> & {
 	json?: unknown;
+	beforeSend?: () => void;
 };
 
 export class ProviderApiClient {
@@ -104,7 +105,7 @@ export class ProviderApiClient {
 		const timeout = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
 
 		try {
-			const { json, ...fetchOptions } = options;
+			const { json, beforeSend, ...fetchOptions } = options;
 			const body = json === undefined ? undefined : JSON.stringify(json);
 			const requestOptions: RequestInit = {
 				...fetchOptions,
@@ -116,6 +117,7 @@ export class ProviderApiClient {
 			if (body !== undefined) requestOptions.body = body;
 
 			// Extension requests should not carry browser credentials to provider hosts.
+			beforeSend?.();
 			const response = await fetch(
 				this.buildUrl(credentials.url, endpoint),
 				requestOptions,
