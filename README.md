@@ -51,7 +51,11 @@ In review, narrow the selection by format or AniList season year. Multiple value
 
 Review the matches and monitoring settings before adding. Two installments may create just one Sonarr series, which can include episodes from hidden titles. Existing entries are never edited. Radarr won't monitor collections, and immediate searches are off unless you opt in for this run. Only existing tags are supported.
 
-With a verified Seerr browser session and Seerr browse actions enabled, choose **Preview Seerr** instead of direct adds. The preview supports Seerr 3.5.2 and uses saved matches. It checks standard-quality coverage and quota, counting shared seasons once. If Seerr requires a whole series, the preview flags incomplete selections rather than expanding them. This is read-only: use individual title actions to send requests. API-key connections remain single-title only.
+With a verified Seerr browser session and Seerr browse actions enabled, choose **Preview Seerr** instead of direct adds. Check the server, requester, movies and missing TV seasons before choosing **Request**. This requires Seerr 3.5.2 but neither Sonarr nor Radarr in the extension. API-key connections remain single-title only.
+
+The review groups saved matches and counts shared seasons once. If Seerr requires a whole series, include all missing seasons yourself or exclude that series. Resolve missing matches and season choices individually. Requests use standard quality and respect Seerr’s quota and approval settings. Approval does not mean the title is available.
+
+Keep the tab open for results. **Stop remaining** won’t undo a request in progress. If the run pauses, review the remaining items again. Check uncertain results in Seerr before starting another review. Closing the tab discards the report and never resumes requests automatically.
 
 On browsers without the Navigation API, confirm each addition separately using **Review remaining**. Keep the tab open. Stopping prevents further additions but cannot undo one already sent. If the result is uncertain, check the library before trying again.
 

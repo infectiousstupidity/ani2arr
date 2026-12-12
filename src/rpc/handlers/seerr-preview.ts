@@ -17,7 +17,9 @@ import type { SeerrPreview, SeerrPreviewRow } from "@/rpc/seerr-preview";
 import { resolveRouteForAnimeFormat } from "@/rpc/target-provider";
 import { getBulkSources } from "./bulk-sources";
 
-async function resolveRows(sources: BulkSource[]): Promise<SeerrPreviewRow[]> {
+export async function resolveRows(
+	sources: BulkSource[],
+): Promise<SeerrPreviewRow[]> {
 	const { sources: selected, hidden } = await getBulkSources(sources);
 	if (selected.length === 0) return [];
 	// Select from a single local snapshot for both selected and hidden IDs.
@@ -52,7 +54,10 @@ async function resolveRows(sources: BulkSource[]): Promise<SeerrPreviewRow[]> {
 		const mediaType = resolveRouteForAnimeFormat(format)?.seerrMediaType;
 		if (!mediaType)
 			return { ...blocked, reason: "Unknown or unsupported format." };
-		const result = selectSeerrMapping(mediaType, records(anilistId));
+		const result = selectSeerrMapping(mediaType, {
+			...records(anilistId),
+			automatic: null,
+		});
 		if (result.kind !== "mapped")
 			return {
 				...blocked,
@@ -63,6 +68,7 @@ async function resolveRows(sources: BulkSource[]): Promise<SeerrPreviewRow[]> {
 						: "No saved Seerr match.",
 			};
 		const { target } = result;
+
 		if (hiddenTargets.has(`${mediaType}/${target.tmdbId}`))
 			return {
 				...blocked,
@@ -75,9 +81,41 @@ async function resolveRows(sources: BulkSource[]): Promise<SeerrPreviewRow[]> {
 	});
 }
 
+async function previewDestination(
+	connection: Awaited<ReturnType<typeof requireSeerrConnection>>,
+	policy: Awaited<ReturnType<typeof getPreviewPolicy>>,
+) {
+	if (
+		connection.auth.mode !== "session" ||
+		connection.account?.id !== policy.accountId
+	)
+		throw new Error("Verify the Seerr account.");
+	const binding = JSON.stringify([
+		connection.url,
+		policy.accountId,
+		policy.permissions,
+		policy.partialRequestsEnabled,
+		policy.enableSpecialEpisodes,
+	]);
+	const digest = await crypto.subtle.digest(
+		"SHA-256",
+		new TextEncoder().encode(binding),
+	);
+	return {
+		server: new URL(connection.url).origin,
+		requester: connection.account.displayName + " (#" + policy.accountId + ")",
+		revision: [...new Uint8Array(digest)].join("."),
+	};
+}
 export async function getSeerrPreview(
 	sources: BulkSource[],
 ): Promise<SeerrPreview> {
+	const { preview } = await reviewSeerrSources(sources);
+	return preview;
+}
+
+// Only the public preview crosses RPC. Submission retains this exact connection and policy.
+export async function reviewSeerrSources(sources: BulkSource[]) {
 	const isCurrent = captureResetGuard();
 	const rows = await resolveRows(sources);
 	if (!isCurrent()) throw new Error("Settings reset during review.");
@@ -86,7 +124,7 @@ export async function getSeerrPreview(
 		if (row.status === "ready")
 			targets.set(`${row.mediaType}/${row.tmdbId}`, row);
 	}
-	if (targets.size === 0) return { rows };
+	if (targets.size === 0) return { preview: { rows } };
 	const connection = await requireSeerrConnection();
 	const policy = await getPreviewPolicy(seerrClient, connection);
 	const coverage = new Map<string, ReturnType<typeof readPreviewCoverage>>();
@@ -112,7 +150,8 @@ export async function getSeerrPreview(
 	const account = await getPreviewAccount(seerrClient, connection);
 	if (!isCurrent() || account.permissions !== policy.permissions)
 		throw new Error("Settings or Seerr permissions changed during review.");
-	return {
+	const preview: SeerrPreview = {
+		destination: await previewDestination(connection, policy),
 		remaining: policy.remaining,
 		rows: rows.map((row) => {
 			if (row.status !== "ready" || !row.mediaType) return row;
@@ -128,4 +167,5 @@ export async function getSeerrPreview(
 			return { ...row, ...result };
 		}),
 	};
+	return { preview, connection, policy };
 }

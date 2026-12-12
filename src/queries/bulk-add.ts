@@ -1,9 +1,20 @@
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+	useQuery,
+	useQueryClient,
+	type QueryClient,
+} from "@tanstack/react-query";
 import { useEffect, useId, useRef } from "react";
 import { getAni2arrApi } from "@/rpc";
 import type { BulkOperation, BulkResult, BulkSource } from "@/rpc/bulk";
 import { usePublicOptions } from "./options";
-import { bulkPreviewRoot, seerrPreviewRoot } from "./invalidation";
+import type { SeerrOperation, SeerrResult } from "@/rpc/seerr-preview";
+import { parseTmdbId } from "@/providers/schemas";
+import { getOrCreateSeerrRequestOrigin } from "./query-client";
+import {
+	bulkPreviewRoot,
+	seerrPreviewRoot,
+	invalidateAfterSeerrRequest,
+} from "./invalidation";
 
 function checkPreview<T extends { rows: Pick<BulkSource, "anilistId">[] }>(
 	sources: BulkSource[],
@@ -121,6 +132,41 @@ function useReviewQuery<T>(
 		isFetching: preview.isFetching,
 		refetch: preview.refetch,
 		isCurrent,
+	};
+}
+
+export async function submitSeerrTarget(
+	client: QueryClient,
+	operation: SeerrOperation,
+): Promise<SeerrResult> {
+	try {
+		const result = await getAni2arrApi().submitSeerrTarget(
+			operation,
+			getOrCreateSeerrRequestOrigin(client),
+		);
+		if (
+			[
+				"covered",
+				"failed",
+				"review",
+				"uncertain",
+				"pending",
+				"approved",
+			].includes(result.status)
+		)
+			return result;
+	} catch {
+		// A lost message can follow a successful POST. Never replay it.
+	} finally {
+		void invalidateAfterSeerrRequest(client, {
+			mediaType: operation.mediaType,
+			tmdbId: parseTmdbId(operation.tmdbId),
+		});
+	}
+	return {
+		status: "uncertain",
+		message: "No reliable reply. Verify in Seerr before requesting again.",
+		stop: true,
 	};
 }
 

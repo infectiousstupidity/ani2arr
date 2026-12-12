@@ -1,8 +1,38 @@
+import { browser } from "wxt/browser";
 import { isAniListId, type AniListId } from "@/anilist/types";
 import { anilistMetadataStore } from "@/background/api-services";
 import type { BulkSource } from "@/rpc/bulk";
 import { getHiddenAnime } from "@/settings/hidden-anime";
 import { parseAnimeFormat } from "@/shared/types/anime-format";
+
+export function watchBulkChanges() {
+	// A mapping, hide or connection write can race the final reads and host permission check.
+	let changed = false;
+	const onChange: Parameters<
+		typeof browser.storage.onChanged.addListener
+	>[0] = (changes, area) => {
+		if (
+			area === "local" &&
+			Object.keys(changes).some(
+				(name) =>
+					name.startsWith("mapping:") ||
+					[
+						"mappingsRevision",
+						"publicOptions",
+						"privateConnections",
+						"hiddenAnime",
+						"providerConnectionRevision",
+					].includes(name),
+			)
+		)
+			changed = true;
+	};
+	browser.storage.onChanged.addListener(onChange);
+	return {
+		current: () => !changed,
+		dispose: () => browser.storage.onChanged.removeListener(onChange),
+	};
+}
 
 export async function getBulkSources(sources: BulkSource[]) {
 	if (!Array.isArray(sources)) throw new Error("Invalid bulk selection.");

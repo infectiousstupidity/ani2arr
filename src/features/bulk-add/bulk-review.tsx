@@ -1,3 +1,5 @@
+import { useQueryClient } from "@tanstack/react-query";
+import type { SeerrOperation, SeerrResult } from "@/rpc/seerr-preview";
 import * as Dialog from "@radix-ui/react-dialog";
 import { useLayoutEffect, useRef, useState } from "react";
 import type { AniListId } from "@/anilist/types";
@@ -7,7 +9,11 @@ import {
 } from "@/providers/provider-labels";
 import type { Provider } from "@/providers/types";
 import { useOnHide } from "@/queries/hidden-anime";
-import { addBulkTarget, getBulkPreview } from "@/queries/bulk-add";
+import {
+	addBulkTarget,
+	getBulkPreview,
+	submitSeerrTarget,
+} from "@/queries/bulk-add";
 import type { BulkOperation, BulkResult, BulkSource } from "@/rpc/bulk";
 import Button from "@/shared/ui/primitives/button";
 import { SeerrPlan } from "./seerr-plan";
@@ -25,13 +31,95 @@ interface BulkReviewProps {
 	onMatch: (source: BulkSource, provider: Provider) => void;
 }
 
+type Operation = BulkOperation | SeerrOperation;
 interface Attempt {
-	operation: BulkOperation;
-	result?: BulkResult;
+	operation: Operation;
+	sources: BulkSource[];
+	result?: BulkResult | SeerrResult;
+}
+function startAttempts(operations: Operation[], attempts: Attempt[]) {
+	// Keep other outcomes, even when only a subset of failures is retried.
+	const included = new Set(
+		operations.flatMap((operation) =>
+			operation.sources.map((source) => source.anilistId),
+		),
+	);
+	const next: Attempt[] = operations.map((operation) => ({
+		operation,
+		sources: operation.sources,
+	}));
+	for (const attempt of attempts) {
+		const sources = attempt.sources.filter(
+			(source) => !included.has(source.anilistId),
+		);
+		if (sources.length > 0) next.push({ ...attempt, sources });
+	}
+	return next;
+}
+function targetKey(operation: Operation) {
+	return "provider" in operation
+		? operation.provider + ":" + operation.externalId
+		: operation.mediaType + ":" + operation.tmdbId;
+}
+
+function handledTargets(attempts: Attempt[]) {
+	const closedTargets = new Set<string>();
+	for (const { operation, result } of attempts) {
+		if (!result || result.status === "failed" || result.status === "review")
+			continue;
+		const key = targetKey(operation);
+		if (
+			"mediaType" in operation &&
+			operation.mediaType === "tv" &&
+			result.status !== "uncertain"
+		) {
+			for (const season of operation.seasons)
+				closedTargets.add(key + ":" + season);
+		} else closedTargets.add(key);
+	}
+	return closedTargets;
+}
+
+function OperationDetails({
+	operation,
+	result,
+}: Pick<Attempt, "operation" | "result">) {
+	if ("provider" in operation)
+		return (
+			<p className="text-xs text-text-secondary">
+				{getProviderLabel(operation.provider)} ·{" "}
+				{getProviderExternalIdLabel(operation.provider)} {operation.externalId}
+			</p>
+		);
+	return (
+		<div className="text-xs text-text-secondary">
+			<p>
+				{operation.destination.server} · {operation.destination.requester} ·{" "}
+				{operation.mediaType === "tv" ? "TV" : "Movie"} · TMDB{" "}
+				{operation.tmdbId}
+				{operation.seasons.length > 0 &&
+					" · Reviewed seasons: " + operation.seasons.join(", ")}
+			</p>
+			{result && "requestId" in result && (
+				<p>
+					Request #{result.requestId}
+					{result.created?.length
+						? " · Created seasons: " + result.created.join(", ")
+						: ""}
+				</p>
+			)}
+			{result && "covered" in result && result.covered?.length ? (
+				<p>Already covered: {result.covered.join(", ")}</p>
+			) : null}
+		</div>
+	);
 }
 
 const labels = {
 	added: "Added",
+	pending: "Pending approval",
+	approved: "Approved",
+	covered: "Covered",
 	existing: "Covered",
 	review: "Needs review",
 	failed: "Failed",
@@ -44,7 +132,8 @@ const recovery = {
 	remaining: "Review remaining",
 	review: "Review changes",
 };
-type Phase = "Adding" | "Stopping" | "Stopped" | "Paused" | "Finished";
+type Phase =
+	"Requesting" | "Adding" | "Stopping" | "Stopped" | "Paused" | "Finished";
 
 function RunReport({
 	attempts,
@@ -65,7 +154,8 @@ function RunReport({
 }) {
 	const [checking, setChecking] = useState(false);
 	const [notice, setNotice] = useState("");
-	const running = phase === "Adding" || phase === "Stopping";
+	const running = ["Adding", "Requesting", "Stopping"].includes(phase);
+	const seerr = attempts.some((a) => "mediaType" in a.operation);
 	const finished = attempts
 		.slice(0, total)
 		.filter((item) => item.result).length;
@@ -73,7 +163,7 @@ function RunReport({
 		(item) => item.result?.status === "uncertain",
 	);
 	const toCheck = uncertain
-		.flatMap((item) => item.operation.sources)
+		.flatMap((item) => item.sources)
 		.filter((source) => !removed.has(source.anilistId));
 
 	async function check() {
@@ -82,6 +172,7 @@ function RunReport({
 			const { rows, destinations } = await getBulkPreview(toCheck);
 			const covered = uncertain.filter(
 				({ operation }) =>
+					"provider" in operation &&
 					destinations.some(
 						(d) =>
 							d.provider === operation.provider &&
@@ -121,15 +212,14 @@ function RunReport({
 				max={total}
 			/>
 			<ul className="min-h-0 divide-y divide-border-primary overflow-y-auto overscroll-contain">
-				{attempts.map(({ operation, result }, index) => {
-					const { provider, externalId, sources } = operation;
+				{attempts.map(({ operation, result, sources }, index) => {
 					const titles = sources
 						.filter((source) => !removed.has(source.anilistId))
 						.map((source) => source.title);
 					return (
 						<li
 							className="py-3 pr-2 wrap-anywhere"
-							key={`${provider}:${externalId}:${index}`}
+							key={targetKey(operation) + ":" + index}
 						>
 							{index === total && (
 								<h3 className="mb-3 font-semibold">Earlier results</h3>
@@ -142,10 +232,12 @@ function RunReport({
 										: labels[result?.status ?? "remaining"]}
 								</span>
 							</div>
-							<p className="text-xs text-text-secondary">
-								{getProviderLabel(provider)} ·{" "}
-								{getProviderExternalIdLabel(provider)} {externalId}
-							</p>
+							{titles.length === sources.length && (
+								<OperationDetails
+									operation={operation}
+									{...(result && { result })}
+								/>
+							)}
 							{titles.length === sources.length && result?.message && (
 								<p>{result.message}</p>
 							)}
@@ -157,7 +249,7 @@ function RunReport({
 				{running ? (
 					<>
 						<p className="mr-auto">
-							The current add may finish. Closing loses this report.
+							The current operation may finish. Closing loses this report.
 						</p>
 						<Button
 							variant="destructive"
@@ -169,7 +261,12 @@ function RunReport({
 					</>
 				) : (
 					<>
-						{uncertain.length > 0 && (
+						{uncertain.length > 0 && seerr && (
+							<p>
+								Check uncertain results in Seerr. They cannot be retried here.
+							</p>
+						)}
+						{uncertain.length > 0 && !seerr && (
 							<>
 								<p className="w-full">
 									Verify uncertain adds in the library. They cannot be retried
@@ -189,7 +286,7 @@ function RunReport({
 								.filter(
 									(item) => (item.result?.status ?? "remaining") === status,
 								)
-								.flatMap((item) => item.operation.sources)
+								.flatMap((item) => item.sources)
 								.filter((source) => !removed.has(source.anilistId));
 							return sources.length > 0 ? (
 								<Button
@@ -243,6 +340,7 @@ export function BulkReview({
 	onClose,
 	onMatch,
 }: BulkReviewProps) {
+	const client = useQueryClient();
 	const [scope, setScope] = useState<BulkSource[] | null>(() => [
 		...new Map(sources.map((source) => [source.anilistId, source])).values(),
 	]);
@@ -302,7 +400,7 @@ export function BulkReview({
 		onClose();
 	}
 
-	async function run(operations: BulkOperation[]) {
+	async function run(operations: BulkOperation[] | SeerrOperation[]) {
 		if (
 			active.current ||
 			!hidden ||
@@ -313,25 +411,9 @@ export function BulkReview({
 		active.current = true;
 		stop.current = false;
 		setScope(null);
-		setPhase("Adding");
+		setPhase(destination === "seerr" ? "Requesting" : "Adding");
 		setTotal(operations.length);
-		// Keep other outcomes, even when only a subset of failures is retried.
-		const included = new Set(
-			operations.flatMap((operation) =>
-				operation.sources.map((source) => source.anilistId),
-			),
-		);
-		const next: Attempt[] = operations.map((operation) => ({ operation }));
-		for (const attempt of attempts) {
-			const remaining = attempt.operation.sources.filter(
-				(source) => !included.has(source.anilistId),
-			);
-			if (remaining.length > 0)
-				next.push({
-					...attempt,
-					operation: { ...attempt.operation, sources: remaining },
-				});
-		}
+		const next = startAttempts(operations, attempts);
 		setAttempts([...next]);
 		let outcome: Phase = "Finished";
 		for (const [index, operation] of operations.entries()) {
@@ -348,8 +430,11 @@ export function BulkReview({
 				outcome = "Stopped";
 				break;
 			}
-			const result = await addBulkTarget(operation);
-			next[index] = { operation, result };
+			const result =
+				"provider" in operation
+					? await addBulkTarget(operation)
+					: await submitSeerrTarget(client, operation);
+			next[index] = { operation, result, sources: operation.sources };
 			setAttempts([...next]);
 			if (
 				stop.current ||
@@ -366,15 +451,13 @@ export function BulkReview({
 	}
 
 	const visible = scope?.filter((source) => !removed.has(source.anilistId));
-	const libraryTitle = scope ? "Review library additions" : "Library results";
-	const closedTargets = new Set(
-		attempts
-			.filter(
-				({ result }) =>
-					result && ["added", "existing", "uncertain"].includes(result.status),
-			)
-			.map(({ operation }) => `${operation.provider}:${operation.externalId}`),
-	);
+	const reviewTitle =
+		destination === "seerr"
+			? "Review Seerr requests"
+			: "Review library additions";
+	const resultsTitle =
+		destination === "seerr" ? "Seerr results" : "Library results";
+	const closedTargets = handledTargets(attempts);
 	return (
 		<Dialog.Root
 			open
@@ -403,14 +486,12 @@ export function BulkReview({
 								tabIndex={-1}
 								className="text-xl font-semibold"
 							>
-								{destination === "seerr"
-									? "Preview Seerr requests"
-									: libraryTitle}
+								{scope ? reviewTitle : resultsTitle}
 							</Dialog.Title>
 							<Dialog.Description className="text-xs text-text-secondary">
 								AniList selection ·{" "}
 								{destination === "seerr"
-									? "Read only · No requests will be sent"
+									? "Seerr only · Approval does not mean availability"
 									: "Direct adds"}
 							</Dialog.Description>
 						</div>
@@ -429,7 +510,20 @@ export function BulkReview({
 						</p>
 					)}
 					{destination === "seerr" && visible && (
-						<SeerrPlan sources={visible} hiddenIds={hiddenIds} />
+						<>
+							<SeerrPlan
+								sources={visible}
+								hiddenIds={hiddenIds}
+								singleStep={singleStep}
+								closedTargets={closedTargets}
+								onConfirm={(operations) => void run(operations)}
+							/>
+							{attempts.length > 0 && (
+								<Button variant="outline" onClick={() => setScope(null)}>
+									Back to results
+								</Button>
+							)}
+						</>
 					)}
 					{destination !== "seerr" && scope && visible && (
 						<BulkPlan

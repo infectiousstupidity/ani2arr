@@ -6,7 +6,7 @@ import {
 	radarrLibrary,
 	sonarrLibrary,
 } from "@/background/api-services";
-import { browser } from "wxt/browser";
+import { watchBulkChanges } from "./bulk-sources";
 import { getHiddenAnime } from "@/settings/hidden-anime";
 import { captureAutomaticMappingGuard } from "@/mapping/auto.store";
 import { resolveRadarrAddPayload } from "@/providers/radarr/add";
@@ -239,31 +239,10 @@ export async function addBulkTarget(
 				"Another tab is checking this target. Review again after it finishes.",
 			stop: true,
 		};
-	// A mapping, hide or connection write can race the final reads and host permission check.
-	let changed = false;
-	const onChange: Parameters<
-		typeof browser.storage.onChanged.addListener
-	>[0] = (changes, area) => {
-		if (
-			area === "local" &&
-			Object.keys(changes).some(
-				(name) =>
-					name.startsWith("mapping:") ||
-					[
-						"mappingsRevision",
-						"publicOptions",
-						"privateConnections",
-						"hiddenAnime",
-						"providerConnectionRevision",
-					].includes(name),
-			)
-		)
-			changed = true;
-	};
-	browser.storage.onChanged.addListener(onChange);
+	const guard = watchBulkChanges();
 	inFlight.add(key);
 	try {
-		return await execute(operation, () => !changed);
+		return await execute(operation, guard.current);
 	} catch {
 		return {
 			status: "review",
@@ -272,7 +251,7 @@ export async function addBulkTarget(
 			stop: true,
 		};
 	} finally {
-		browser.storage.onChanged.removeListener(onChange);
+		guard.dispose();
 		inFlight.delete(key);
 	}
 }
