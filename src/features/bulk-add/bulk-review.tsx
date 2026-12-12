@@ -207,6 +207,25 @@ function RunReport({
 	);
 }
 
+// Radix checks document.activeElement, which is the host in a closed shadow root.
+function wrapReviewFocus(event: React.KeyboardEvent<HTMLDivElement>) {
+	if (event.key !== "Tab" || event.altKey || event.ctrlKey || event.metaKey)
+		return;
+	const controls = [
+		...event.currentTarget.querySelectorAll<HTMLElement>(
+			"button:not([disabled]), input:not([disabled])",
+		),
+	];
+	const first = controls[0];
+	const last = controls.at(-1);
+	const atStart =
+		event.target === first ||
+		event.target === event.currentTarget.querySelector("h2");
+	if (event.shiftKey ? atStart : event.target === last) {
+		event.preventDefault();
+		(event.shiftKey ? last : first)?.focus();
+	}
+}
 function currentContext() {
 	return location.pathname + location.search;
 }
@@ -363,6 +382,7 @@ export function BulkReview({
 				<Dialog.Overlay className="a2a-modal-overlay fixed inset-0 z-[2147483598] bg-black/60" />
 				<Dialog.Content
 					className="fixed inset-0 z-[2147483599] m-auto flex max-h-dvh w-full max-w-250 flex-col overflow-y-auto bg-bg-primary p-4 text-sm text-text-primary shadow-2xl md:h-[80dvh] md:rounded-2xl md:p-7 [&_button:focus-visible]:underline [&_input:focus-visible]:scale-125"
+					onKeyDownCapture={wrapReviewFocus}
 					onWheel={(event) => event.stopPropagation()}
 					onTouchMove={(event) => event.stopPropagation()}
 					onPointerDownOutside={(event) => event.preventDefault()}

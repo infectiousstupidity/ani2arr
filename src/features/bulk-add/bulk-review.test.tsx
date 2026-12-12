@@ -132,6 +132,40 @@ async function click(name: string) {
 	await act(() => vi.advanceTimersByTimeAsync(10));
 }
 
+it("wraps Tab at enabled controls even when the last action is disabled", async () => {
+	const container = document.createElement("div");
+	document.body.append(container);
+	const shadow = container.attachShadow({ mode: "closed" });
+	shadow.append(host);
+	await render([first]);
+	act(() =>
+		host
+			.querySelector<HTMLInputElement>('[aria-label="Include Meridian"]')!
+			.click(),
+	);
+	expect(button("Add 0 items").disabled).toBe(true);
+	const back = button("Back");
+	const close = button("Close");
+	back.focus();
+	back.dispatchEvent(
+		new KeyboardEvent("keydown", {
+			key: "Tab",
+			bubbles: true,
+			cancelable: true,
+		}),
+	);
+	expect(shadow.activeElement).toBe(close);
+	close.dispatchEvent(
+		new KeyboardEvent("keydown", {
+			key: "Tab",
+			bubbles: true,
+			cancelable: true,
+			shiftKey: true,
+		}),
+	);
+	expect(shadow.activeElement).toBe(back);
+	container.remove();
+});
 it("counts distinct provider targets after exclusions and sends only the frozen contributors once", async () => {
 	await render([first, sequel, first, film]);
 	expect(host.textContent).toContain("3 included");

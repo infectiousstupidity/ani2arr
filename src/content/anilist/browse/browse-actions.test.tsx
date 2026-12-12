@@ -190,6 +190,10 @@ it("keeps unique selected snapshots across append, clear loaded, review and remo
 	expect(toolbar.textContent).toContain("2 selected · 2 loaded");
 	await act(async () => button("Restore Anime 1", a.item).click());
 	expect(setAnimeHidden).toHaveBeenCalledWith({ anilistId: 1, title: null });
+	render({ 99: "Other hidden title" });
+	expect(toolbar.textContent).not.toContain("Conceal again");
+	render({ 99: "Other hidden title", 1: "Anime 1" });
+	expect(a.item.dataset.a2aHidden).toBeDefined();
 	render();
 	expect(checkbox(a.item).checked).toBe(false);
 });

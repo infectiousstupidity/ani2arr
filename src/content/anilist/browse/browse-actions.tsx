@@ -36,6 +36,26 @@ function getCards(targets: readonly BrowseCardTarget[]) {
 	});
 }
 
+// AniList can populate poster URLs after the scan. Read them only on review.
+function withLoadedCovers(
+	selected: BulkSource[],
+	targets: readonly BrowseCardTarget[],
+) {
+	const covers = new Map(
+		targets.map(({ parsed }) => [parsed.anilistId, parsed.mountTarget]),
+	);
+	return selected.map((source) => {
+		const coverImage = covers
+			.get(source.anilistId)
+			?.querySelector<HTMLImageElement>("img.image")?.src;
+		return coverImage?.startsWith(
+			"https://s4.anilist.co/file/anilistcdn/media/anime/cover/",
+		)
+			? { ...source, coverImage }
+			: source;
+	});
+}
+
 function useHiddenMarks(
 	cards: ReturnType<typeof getCards>,
 	hidden: Record<number, string>,
@@ -73,6 +93,11 @@ export function BrowseActions({
 }: BrowseActionsProps) {
 	const cards = useMemo(() => getCards(targets), [targets]);
 	const [revealed, setRevealed] = useState(false);
+	if (
+		revealed &&
+		!cards.some(({ source }) => hidden[source.anilistId] !== undefined)
+	)
+		setRevealed(false);
 	const [undo, setUndo] = useState<AniListId[]>([]);
 	const [selection, setSelection] = useState<Map<AniListId, BulkSource> | null>(
 		null,
@@ -202,7 +227,7 @@ export function BrowseActions({
 			{createPortal(
 				<section
 					aria-label="Ani2arr browse actions"
-					className="fixed bottom-4 left-1/2 z-50 flex max-h-[45vh] w-max max-w-[95vw] -translate-x-1/2 flex-wrap items-center justify-center gap-2 overflow-auto rounded-xl border border-border-primary bg-bg-primary p-2 text-sm text-text-primary shadow-lg [&_button:focus-visible]:underline"
+					className="fixed bottom-4 left-[calc(50%-36px)] z-50 flex max-h-[45vh] w-max max-w-[calc(100vw-88px)] lg:left-1/2 lg:max-w-[95vw] -translate-x-1/2 flex-wrap items-center justify-center gap-2 overflow-auto rounded-xl border border-border-primary bg-bg-primary p-2 text-sm text-text-primary shadow-lg [&_button:focus-visible]:underline"
 				>
 					{mutation.isError && (
 						<span role="alert">Could not save hidden titles. Try again.</span>
@@ -229,7 +254,7 @@ export function BrowseActions({
 								),
 						)}
 					</div>
-					{(hiddenIds.size > 0 || revealed) && (
+					{hiddenIds.size > 0 && (
 						<Button
 							type="button"
 							size="sm"
@@ -291,7 +316,7 @@ export function BrowseActions({
 								disabled={selected.length === 0 || mutation.isPending}
 								onClick={() => {
 									reviewing.current = true;
-									onReview(selected);
+									onReview(withLoadedCovers(selected, targets));
 								}}
 							>
 								Review {selected.length}{" "}

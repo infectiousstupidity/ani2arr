@@ -247,6 +247,7 @@ export function BulkPlan({
 										{source.coverImage && (
 											<img
 												src={source.coverImage}
+												referrerPolicy="no-referrer"
 												alt=""
 												loading="lazy"
 												className="size-full object-cover"
