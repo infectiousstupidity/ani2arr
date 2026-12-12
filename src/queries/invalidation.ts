@@ -12,6 +12,8 @@ import type { SeerrMediaType } from "@/providers/seerr/types";
 import { PROVIDERS, type Provider } from "@/providers/types";
 import { queryKeys } from "@/queries/query-keys";
 
+export const bulkPreviewRoot = [...queryKeys.mappingRoot(), "bulk"] as const;
+
 function invalidateSupersededReads(
 	queryClient: QueryClient,
 	queryKey: QueryKey,
@@ -57,6 +59,14 @@ function invalidateAfterScopedMappingsRevision(
 	queryClient: QueryClient,
 	anilistIds: readonly AniListId[],
 ): void {
+	// A hidden installment outside the selection can change a shared target.
+	void queryClient.resetQueries({
+		queryKey: bulkPreviewRoot,
+		predicate: ({ meta }) => {
+			const ids = meta?.bulkMappingIds;
+			return ids instanceof Set && anilistIds.some((id) => ids.has(id));
+		},
+	});
 	const changedKeys = new Set(
 		anilistIds.map((id) => sourceIdentityKey({ source: "anilist", id })),
 	);
@@ -148,6 +158,7 @@ export function resetAfterProviderConnectionChange(
 		void queryClient.resetQueries({ queryKey: queryKeys.seerrRoot() });
 		return;
 	}
+	void queryClient.resetQueries({ queryKey: bulkPreviewRoot });
 	void queryClient.resetQueries({ queryKey: queryKeys.providerRoot(provider) });
 	void queryClient.resetQueries({
 		queryKey: [...queryKeys.mappingInspectionRoot(), provider],

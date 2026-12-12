@@ -3,6 +3,10 @@
 
 import type { Ani2arrApi } from "@/rpc";
 import type { GetProviderFormResourcesInput } from "@/rpc/types";
+import { captureResetGuard } from "@/background/api-services";
+import { setAnimeHidden } from "@/settings/hidden-anime";
+import { addBulkTarget } from "./bulk-add";
+import { getBulkPreview } from "./bulk-preview";
 import { anilistHandlers } from "./anilist.handlers";
 import { maintenanceHandlers } from "./maintenance.handlers";
 import { mappingHandlers } from "./mapping.handlers";
@@ -42,6 +46,14 @@ export function createApiHandlers(
 
 	return {
 		...anilistHandlers,
+		setAnimeHidden: afterSettings(
+			async (input: Parameters<typeof setAnimeHidden>[0]) => {
+				if (!captureResetGuard()()) throw new Error("Reset in progress.");
+				await setAnimeHidden(input);
+			},
+		),
+		getBulkPreview: afterStorage(getBulkPreview),
+		addBulkTarget: afterStorage(addBulkTarget),
 		...myAnimeListHandlers,
 		testSonarrConnection: afterSettings(
 			providerHandlers.testSonarrConnection,

@@ -90,6 +90,13 @@ let flushTimer: ReturnType<typeof setTimeout> | null = null;
 
 let writes: Promise<void> = Promise.resolve();
 let automaticWriteToken = 0;
+let automaticRevision = 0;
+
+// Readers see new automatic matches before the debounced storage event.
+export function captureAutomaticMappingGuard() {
+	const revision = automaticRevision;
+	return () => revision === automaticRevision;
+}
 
 export function captureAutomaticWriteToken(): AutomaticWriteToken {
 	return automaticWriteToken;
@@ -388,6 +395,7 @@ async function applyAutomaticStoreUpdate(
 	if (removedEmpty) after = JSON.stringify(store);
 	if (after === state.json && !state.hasMalformedRecords) return true;
 	// Parse the JSON so in-memory state matches a fresh read (storage drops undefined).
+	automaticRevision += 1;
 	dirtyState = {
 		store: JSON.parse(after) as MappingStore<AutomaticMappingRecord>,
 		json: after,

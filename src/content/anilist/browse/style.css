@@ -37,3 +37,74 @@ a.cover:has(> .a2a-overlay-container) {
 	left: var(--badge-offset-x, -8px);
 	top: 14px;
 }
+
+[data-a2a-hidden="collapsed"],
+[data-a2a-hidden="tail"] > * {
+	display: none !important;
+}
+
+[data-a2a-hidden="tail"] {
+	display: grid !important;
+	place-items: center;
+	height: 48px !important;
+	min-height: 0 !important;
+	pointer-events: none;
+}
+
+[data-a2a-hidden="tail"]::before {
+	content: "Hidden";
+	font-size: 13px;
+}
+
+.media-card:has(> .a2a-browse-actions) {
+	position: relative;
+}
+
+.media-card > .a2a-browse-actions {
+	/* Above the cover (5), below the neighboring card's native hover panel. */
+	z-index: 6;
+	top: 6px;
+	right: 6px;
+	display: flex;
+	align-items: center;
+	gap: 6px;
+}
+
+.a2a-browse-actions :is(button, input) {
+	pointer-events: auto;
+	cursor: pointer;
+	margin: 0;
+	box-sizing: border-box;
+	box-shadow: 0 1px 4px #0006;
+}
+
+.a2a-browse-actions button {
+	display: grid;
+	place-items: center;
+	border: 0;
+	border-radius: 14px;
+	background: #152232;
+	color: white;
+	height: 28px;
+	padding: 0 7px;
+	font: 600 13px/1 sans-serif;
+}
+
+.a2a-browse-actions input[type="checkbox"] {
+	appearance: auto;
+	width: 24px;
+	height: 24px;
+	accent-color: #1674ae;
+}
+
+.a2a-browse-actions :focus-visible {
+	outline: 2px solid white;
+	outline-offset: 2px;
+}
+
+@media (hover: hover) {
+	.media-card:not(:hover, :focus-within) > .a2a-browse-actions button:has(svg) {
+		opacity: 0;
+		pointer-events: none;
+	}
+}

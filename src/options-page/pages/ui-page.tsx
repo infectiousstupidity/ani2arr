@@ -30,6 +30,7 @@ import { Switch } from "@/shared/ui/primitives/switch";
 import { cn } from "@/shared/utils/cn";
 import { RadarrIcon, SonarrIcon } from "@/features/provider-ui/provider-icons";
 import { SettingsSection } from "../components/settings-section";
+import { HiddenAnimeSection } from "./hidden-anime-section";
 
 type BrowseCardMode = BadgeVisibility | "hidden";
 type BrowseCardProvider = keyof Omit<
@@ -356,6 +357,8 @@ export const UiPage = (): React.JSX.Element | null => {
 					</div>
 				</div>
 			</SettingsSection>
+
+			<HiddenAnimeSection />
 
 			<SettingsSection
 				title="AniList anime pages"

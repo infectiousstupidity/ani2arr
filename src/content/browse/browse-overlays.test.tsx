@@ -12,6 +12,8 @@ import { parseTmdbId } from "@/providers/schemas";
 import { queryKeys } from "@/queries/query-keys";
 import type { Ani2arrApi } from "@/rpc";
 import { createDefaultPublicOptions } from "@/settings/schema";
+import { anilistBrowseAdapter } from "@/content/anilist/browse/adapter";
+import { AniListOverlays } from "@/content/anilist/browse/search";
 import { BrowseOverlays } from "./browse-overlays";
 import type { BrowseAdapter } from "./types";
 
@@ -24,6 +26,10 @@ const rpc = {
 	getSeerrTarget: vi.fn<Ani2arrApi["getSeerrTarget"]>(),
 	getSeerrMediaStatus: vi.fn<Ani2arrApi["getSeerrMediaStatus"]>(),
 };
+vi.mock("@/settings/hidden-anime", () => ({
+	getHiddenAnime: async () => ({ 2: "Anime 2" }),
+	watchHiddenAnime: () => vi.fn(),
+}));
 vi.mock("@/rpc", () => ({ getAni2arrApi: () => rpc }));
 vi.mock("@/queries/use-a2a-broadcasts", () => ({ useA2aBroadcasts: () => {} }));
 
@@ -130,6 +136,46 @@ function assertUsable(card: HTMLElement, provider: "Sonarr" | "Radarr"): void {
 	);
 	expect(button?.textContent).toBe("Find match…");
 }
+
+it("limits selection to AniList results and resets it on search changes with all provider overlays off", async () => {
+	const options = createDefaultPublicOptions();
+	for (const provider of ["sonarr", "radarr", "seerr"] as const)
+		options.ui.browseCards[provider].enabled = false;
+	client.setQueryData(queryKeys.publicOptions(), options);
+	const page = document.createElement("div");
+	page.innerHTML = `<div class="search"><div class="results"><div class="media-card"><a class="cover" href="/anime/1/"></a><a class="title">Anime 1</a></div><div class="media-card"><a class="cover" href="/anime/2/"></a><a class="title">Anime 2</a></div></div><div class="results"><div class="media-card"><a class="cover" href="/anime/3/"></a><a class="title">Anime 3</a></div></div></div><div class="media-card"><a class="cover" href="/anime/4/"></a><a class="title">Anime 4</a></div>`;
+	host.append(page);
+	const render = (path: string) =>
+		act(() =>
+			root.render(
+				<QueryClientProvider client={client}>
+					<AniListOverlays
+						adapter={anilistBrowseAdapter}
+						portalContainer={host}
+						url={`https://anilist.co/${path}`}
+					/>
+				</QueryClientProvider>,
+			),
+		);
+	const button = (label: string) =>
+		[...host.querySelectorAll("button")].find((b) => b.textContent === label);
+	await render("search/anime");
+	await waitFor(() => expect(button("Select")).toBeDefined());
+	expect(page.querySelector("[aria-label='Hide Anime 4']")).toBeNull();
+	act(() => button("Select")?.click());
+	act(() => button("Select loaded")?.click());
+	expect(button("Review 2 titles")?.disabled).toBe(false);
+	expect(page.querySelector("[aria-label='Select Anime 2']")).toBeNull();
+	await render("search/anime#section");
+	expect(button("Review 2 titles")).toBeDefined();
+	await render("search/anime?year=2025");
+	await waitFor(() => expect(button("Select")).toBeDefined());
+	expect(button("Review 2 titles")).toBeUndefined();
+	for (const call of Object.values(rpc)) expect(call).not.toHaveBeenCalled();
+	await render("home");
+	expect(page.querySelector("[data-a2a-hidden]")).toBeNull();
+	expect(button("Select")).toBeUndefined();
+});
 
 it("waits for MAL and linked mapping identities, and preserves resolved routes across a failed append", async () => {
 	const linkedId = parseAniListId(123);

@@ -6,9 +6,20 @@ import {
 	resolveAnimeTargetRoute,
 	resolveRouteForAnimeFormat,
 	type AnimeTargetRoute,
-} from "@/content/target-provider";
+} from "@/rpc/target-provider";
 import type { MappingIdentity } from "@/rpc/types";
+import type { PublicOptions } from "@/settings/types";
 import type { HostMediaTarget } from "./types";
+
+export function providerOverlaysEnabled(
+	publicOptions: PublicOptions | undefined,
+) {
+	return (
+		(publicOptions?.ui.browseCards.sonarr.enabled ?? true) ||
+		(publicOptions?.ui.browseCards.radarr.enabled ?? true) ||
+		(publicOptions?.ui.browseCards.seerr.enabled ?? true)
+	);
+}
 
 export function resolveBrowseCardRoute(input: {
 	parsed: HostMediaTarget;
