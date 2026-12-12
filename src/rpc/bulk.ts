@@ -10,7 +10,12 @@ export interface BulkSource {
 	coverImage?: string;
 }
 
-export interface BulkRow {
+export interface BulkEvidence {
+	format: AnimeFormat | null;
+	seasonYear: number | null;
+}
+
+export interface BulkRow extends BulkEvidence {
 	anilistId: AniListId;
 	provider?: Provider;
 	externalId?: number;

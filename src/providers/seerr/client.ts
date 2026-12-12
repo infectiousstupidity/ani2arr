@@ -1,6 +1,7 @@
 /** Seerr API client with session-aware transport and request identity checks. */
 // src/providers/seerr/client.ts
 
+import * as v from "valibot";
 import { readProviderErrorMessage } from "@/providers/provider-error";
 import type { TmdbId } from "@/providers/schemas";
 import {
@@ -21,7 +22,6 @@ import type {
 	SeerrAccountSummary,
 	SeerrConnection,
 	SeerrMediaDetails,
-	SeerrMediaRequest,
 	SeerrMediaStatusInput,
 	SeerrMediaType,
 	SeerrPublicSettings,
@@ -89,45 +89,71 @@ export class SeerrClient {
 	public async requestMedia(
 		payload: SeerrRequestPayload,
 		connection: SeerrConnection,
-	): Promise<SeerrMediaRequest> {
+	) {
 		const generation = this.connectionGeneration;
-		if (connection.auth.mode === "session") {
-			await this.assertVerifiedSessionAccount(connection);
-		}
+		// Seerr v3.5.2 middleware/auth.ts uses user 1 for API keys without X-API-User.
+		const requesterId =
+			connection.auth.mode === "session"
+				? await this.assertVerifiedSessionAccount(connection)
+				: 1;
 
-		const result = await this.request(
-			"request",
-			connection,
-			{
-				method: "POST",
-				json: payload,
-			},
-			async (response) => {
-				if (!response.ok) {
-					if (connection.auth.mode === "session" && isAccessDenied(response)) {
-						await this.assertVerifiedSessionAccount(connection);
-					}
-					throw await createSeerrResponseError(response, connection);
-				}
-
-				return (await readJsonResponse(
-					response,
-					"request",
-				)) as SeerrMediaRequest;
-			},
-		);
-		if (
-			generation === this.connectionGeneration &&
-			this.isAdmittedConnection(connection)
-		) {
-			const key = getMediaCacheKey(
+		try {
+			return await this.request(
+				"request",
 				connection,
-				payload.mediaType,
-				payload.mediaId,
+				{ method: "POST", json: payload },
+				async (response) => {
+					if (response.status === 202) {
+						throw createError(
+							ErrorCode.API_ERROR,
+							"No Seerr request created.",
+							"Seerr created no request. No seasons were available to request.",
+							{ status: 202, seerrRequest: "not-created" },
+						);
+					}
+					if (response.status === 409) {
+						throw createError(
+							ErrorCode.API_ERROR,
+							"Duplicate Seerr request.",
+							"A request for this title already exists in Seerr.",
+							{ status: 409, seerrRequest: "conflict" },
+						);
+					}
+					if (!response.ok) {
+						if (
+							connection.auth.mode === "session" &&
+							isAccessDenied(response)
+						) {
+							await this.assertVerifiedSessionAccount(connection);
+						}
+						throw await createSeerrResponseError(response, connection);
+					}
+					return readCreatedRequest(response, payload, requesterId);
+				},
 			);
-			if (key !== null) this.mediaCache.delete(key);
+		} finally {
+			// A lost reply or duplicate can also mean that cached coverage is stale.
+			if (
+				generation === this.connectionGeneration &&
+				this.isAdmittedConnection(connection)
+			) {
+				const key = getMediaCacheKey(
+					connection,
+					payload.mediaType,
+					payload.mediaId,
+				);
+				if (key !== null) this.mediaCache.delete(key);
+			}
 		}
-		return result;
+	}
+
+	public async getPreviewData(
+		endpoint: string,
+		connection: SeerrConnection,
+	): Promise<unknown> {
+		return this.readForConnection(connection, () =>
+			this.requestJson(endpoint, connection, { cache: "no-store" }),
+		);
 	}
 
 	public async searchMedia(
@@ -242,9 +268,10 @@ export class SeerrClient {
 
 	private async assertVerifiedSessionAccount(
 		connection: SeerrConnection,
-	): Promise<void> {
+	): Promise<number> {
 		if (!connection.account) throw createSeerrAuthRequiredError();
-		await this.validateConnection(connection);
+		const { account } = await this.validateConnection(connection);
+		return account.id;
 	}
 
 	private async requestJson(
@@ -319,6 +346,12 @@ export class SeerrClient {
 			return await readResponse(response);
 		} catch (error) {
 			if (
+				options.method === "POST" &&
+				(!responseReceived || controller.signal.aborted)
+			) {
+				throw uncertainRequestError();
+			}
+			if (
 				connection.auth.mode === "session" &&
 				(controller.signal.aborted ||
 					(!responseReceived && error instanceof TypeError))
@@ -343,6 +376,68 @@ export class SeerrClient {
 			clearTimeout(timeout);
 		}
 	}
+}
+
+function uncertainRequestError(status?: number): ExtensionError {
+	return createError(
+		ErrorCode.API_ERROR,
+		"Seerr request creation could not be verified.",
+		"The request may have gone through. Check Seerr before trying again.",
+		{ seerrRequest: "uncertain", status },
+	);
+}
+
+async function readCreatedRequest(
+	response: Response,
+	payload: SeerrRequestPayload,
+	requesterId: number,
+) {
+	if (response.status !== 201) throw uncertainRequestError(response.status);
+	const activeStatus = v.picklist([1, 2]); // Pending or approved, not media availability.
+	const schema = v.object({
+		id: v.pipe(v.number(), v.safeInteger(), v.minValue(1)),
+		status: activeStatus,
+		type: v.optional(v.literal(payload.mediaType)),
+		media: v.object({
+			mediaType: v.literal(payload.mediaType),
+			tmdbId: v.literal(payload.mediaId),
+		}),
+		is4k: v.literal(false),
+		requestedBy: v.object({ id: v.literal(requesterId) }),
+		seasons: v.optional(
+			v.array(
+				v.object({
+					seasonNumber: v.pipe(v.number(), v.safeInteger(), v.minValue(0)),
+					status: v.optional(activeStatus),
+				}),
+			),
+		),
+	});
+	const parsed = v.safeParse(schema, await response.json().catch(() => null));
+	if (!parsed.success) throw uncertainRequestError(response.status);
+	const { seasons = [], status } = parsed.output;
+	if (payload.mediaType === "movie") {
+		if (seasons.length > 0) throw uncertainRequestError(response.status);
+		return parsed.output;
+	}
+
+	// Seerr removes previously covered seasons; "all" also excludes specials.
+	const selected = payload.seasons;
+	const seen = new Set<number>();
+	if (!selected || seasons.length === 0)
+		throw uncertainRequestError(response.status);
+	for (const season of seasons) {
+		const number = season.seasonNumber;
+		if (
+			seen.has(number) ||
+			(season.status !== undefined && season.status !== status) ||
+			(selected === "all" ? number === 0 : !selected.includes(number))
+		) {
+			throw uncertainRequestError(response.status);
+		}
+		seen.add(number);
+	}
+	return parsed.output;
 }
 
 function getMediaCacheKey(
@@ -425,7 +520,7 @@ function readSeerrAccountSummary(value: unknown): SeerrAccountSummary {
 		typeof record.displayName === "string" ? record.displayName.trim() : "";
 	if (
 		typeof id !== "number" ||
-		!Number.isInteger(id) ||
+		!Number.isSafeInteger(id) ||
 		id < 1 ||
 		!displayName
 	) {
@@ -519,7 +614,8 @@ async function createSeerrResponseError(
 	if (
 		isAccessDenied(response) &&
 		(normalizedMessage.includes("permission") ||
-			connection.auth.mode === "apiKey")
+			(connection.auth.mode === "apiKey" &&
+				!normalizedMessage.includes("blocklisted")))
 	) {
 		return createError(
 			ErrorCode.SEERR_PERMISSION_DENIED,

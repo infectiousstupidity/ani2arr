@@ -12,16 +12,17 @@ import type { SeerrMediaType } from "@/providers/seerr/types";
 import { PROVIDERS, type Provider } from "@/providers/types";
 import { queryKeys } from "@/queries/query-keys";
 
+export const seerrPreviewRoot = [...queryKeys.seerrRoot(), "bulk"] as const;
 export const bulkPreviewRoot = [...queryKeys.mappingRoot(), "bulk"] as const;
 
 function invalidateSupersededReads(
 	queryClient: QueryClient,
 	queryKey: QueryKey,
-): void {
+): Promise<void> {
 	// Invalidation alone can reuse a pending first fetch. Cancel synchronously
 	// before starting the refetch, including for queries without observers.
 	void queryClient.cancelQueries({ queryKey });
-	void queryClient.invalidateQueries({ queryKey });
+	return queryClient.invalidateQueries({ queryKey });
 }
 
 export function invalidateAfterMappingsRevision(
@@ -34,6 +35,7 @@ export function invalidateAfterMappingsRevision(
 	}
 	invalidateSupersededReads(queryClient, queryKeys.mappingRoot());
 	invalidateSupersededReads(queryClient, queryKeys.seerrTargetsRoot());
+	invalidateSupersededReads(queryClient, seerrPreviewRoot);
 	invalidateSupersededReads(
 		queryClient,
 		queryKeys.seerrLinkedAniListEntriesRoot(),
@@ -60,13 +62,14 @@ function invalidateAfterScopedMappingsRevision(
 	anilistIds: readonly AniListId[],
 ): void {
 	// A hidden installment outside the selection can change a shared target.
-	void queryClient.resetQueries({
-		queryKey: bulkPreviewRoot,
-		predicate: ({ meta }) => {
-			const ids = meta?.bulkMappingIds;
-			return ids instanceof Set && anilistIds.some((id) => ids.has(id));
-		},
-	});
+	for (const queryKey of [bulkPreviewRoot, seerrPreviewRoot])
+		void queryClient.resetQueries({
+			queryKey,
+			predicate: ({ meta }) => {
+				const ids = meta?.bulkMappingIds;
+				return ids instanceof Set && anilistIds.some((id) => ids.has(id));
+			},
+		});
 	const changedKeys = new Set(
 		anilistIds.map((id) => sourceIdentityKey({ source: "anilist", id })),
 	);
@@ -126,13 +129,14 @@ export function invalidateAfterSeerrRequest(
 	queryClient: QueryClient,
 	input: { mediaType: SeerrMediaType; tmdbId: TmdbId },
 ): Promise<unknown> {
+	// Any request can change the account quota, including unrelated titles.
+	void queryClient.resetQueries({ queryKey: seerrPreviewRoot });
 	return Promise.all([
-		queryClient.invalidateQueries({
-			queryKey: queryKeys.seerrMediaStatusItem(input.mediaType, input.tmdbId),
-		}),
-		queryClient.invalidateQueries({
-			queryKey: queryKeys.seerrMediaDetails(input),
-		}),
+		invalidateSupersededReads(
+			queryClient,
+			queryKeys.seerrMediaStatusItem(input.mediaType, input.tmdbId),
+		),
+		invalidateSupersededReads(queryClient, queryKeys.seerrMediaDetails(input)),
 	]);
 }
 

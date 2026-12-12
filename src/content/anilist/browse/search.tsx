@@ -10,10 +10,9 @@ import { MediaModal } from "@/features/media-modal";
 import { useMediaModalState } from "@/features/media-modal/hooks/use-media-modal-state";
 import { useHiddenAnime } from "@/queries/hidden-anime";
 import { usePublicOptions } from "@/queries/options";
-import type { BulkSource } from "@/rpc/bulk";
 import { providerOverlaysEnabled } from "@/content/browse/browse-card-provider";
 import { animeSearchContext } from "./adapter";
-import { BrowseActions } from "./browse-actions";
+import { BrowseActions, type ReviewSelection } from "./browse-actions";
 
 export function AniListOverlays({
 	url,
@@ -36,7 +35,7 @@ function AnimeSearch({
 	const { data: publicOptions } = usePublicOptions();
 	const { data: hidden, isError, refetch } = useHiddenAnime();
 	const targets = useBrowseCardTargets(adapter, true);
-	const [review, setReview] = useState<BulkSource[] | null>(null);
+	const [review, setReview] = useState<ReviewSelection | null>(null);
 	const match = useMediaModalState();
 	const results = useMemo(
 		() => targets.filter(({ parsed }) => parsed.resultGrid),
@@ -78,6 +77,11 @@ function AnimeSearch({
 					portalContainer={portalContainer}
 					inactive={review !== null}
 					onReview={setReview}
+					seerrPreview={
+						publicOptions?.seerr.authMode === "session" &&
+						publicOptions.seerr.isConfigured &&
+						publicOptions.ui.browseCards.seerr.enabled
+					}
 				/>
 			)}
 			{review && (
@@ -85,7 +89,8 @@ function AnimeSearch({
 					navigation={navigation}
 					context={context}
 					onRetryHidden={() => void refetch()}
-					sources={review}
+					sources={review.sources}
+					destination={review.destination}
 					container={portalContainer}
 					hidden={isError ? undefined : hidden}
 					onClose={() => setReview(null)}

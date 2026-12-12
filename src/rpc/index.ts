@@ -5,6 +5,7 @@ import {
 	registerService,
 	type ProxyServiceKey,
 } from "@webext-core/proxy-service";
+import type { SeerrPreview } from "./seerr-preview";
 import type {
 	BulkOperation,
 	BulkPreview,
@@ -78,6 +79,7 @@ export interface Ani2arrApi {
 		title: string | null;
 	}): Promise<void>;
 	getBulkPreview(sources: BulkSource[]): Promise<BulkPreview>;
+	getSeerrPreview(sources: BulkSource[]): Promise<SeerrPreview>;
 	addBulkTarget(input: BulkOperation): Promise<BulkResult>;
 	getSeriesStatus(input: StatusInput): Promise<GetSeriesStatusOutput>;
 	getMovieStatus(input: StatusInput): Promise<GetMovieStatusOutput>;

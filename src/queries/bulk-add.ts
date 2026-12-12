@@ -1,37 +1,93 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useId } from "react";
+import { useEffect, useId, useRef } from "react";
 import { getAni2arrApi } from "@/rpc";
 import type { BulkOperation, BulkResult, BulkSource } from "@/rpc/bulk";
 import { usePublicOptions } from "./options";
-import { bulkPreviewRoot } from "./invalidation";
+import { bulkPreviewRoot, seerrPreviewRoot } from "./invalidation";
 
-export async function getBulkPreview(sources: BulkSource[]) {
-	const preview = await getAni2arrApi().getBulkPreview(sources);
+function checkPreview<T extends { rows: Pick<BulkSource, "anilistId">[] }>(
+	sources: BulkSource[],
+	preview: T,
+): T {
 	const ids = new Set(preview.rows.map((row) => row.anilistId));
 	if (
 		preview.rows.length !== sources.length ||
 		sources.some((source) => !ids.has(source.anilistId))
 	) {
-		throw new Error("Incomplete library preview");
+		throw new Error("Incomplete selection preview");
 	}
 	return preview;
 }
 
+export async function getBulkPreview(sources: BulkSource[]) {
+	return checkPreview(sources, await getAni2arrApi().getBulkPreview(sources));
+}
+
+export function useSeerrPreview(
+	sources: BulkSource[],
+	hiddenIds: string | undefined,
+) {
+	const options = usePublicOptions();
+	const client = useQueryClient();
+	const pending = useRef<Promise<unknown> | null>(null);
+	// Session cookies may have changed outside the extension. Discard even pending reads.
+	useEffect(() => {
+		function recheck() {
+			void client.resetQueries({ queryKey: seerrPreviewRoot });
+		}
+		window.addEventListener("focus", recheck);
+		globalThis.addEventListener("online", recheck);
+		return () => {
+			window.removeEventListener("focus", recheck);
+			globalThis.removeEventListener("online", recheck);
+		};
+	}, [client]);
+	return useReviewQuery(
+		sources,
+		hiddenIds,
+		[...seerrPreviewRoot, options.data?.seerr],
+		!options.isPending,
+		async (context) => {
+			// An issued RPC cannot be cancelled. Only the latest refresh should follow it.
+			if (pending.current) {
+				const { signal } = context;
+				await pending.current.catch(() => {});
+				signal.throwIfAborted();
+			}
+			const rpc = getAni2arrApi().getSeerrPreview(sources);
+			pending.current = rpc;
+			try {
+				return checkPreview(sources, await rpc);
+			} finally {
+				pending.current = null;
+			}
+		},
+	);
+}
 export function useBulkPreview(
 	sources: BulkSource[],
 	hiddenIds: string | undefined,
 	enabled: boolean,
 ) {
-	const review = useId();
 	const options = usePublicOptions();
-	const client = useQueryClient();
-	const queryKey = [
-		...bulkPreviewRoot,
-		review,
+	return useReviewQuery(
 		sources,
 		hiddenIds,
-		options.data?.providers,
-	];
+		[...bulkPreviewRoot, options.data?.providers],
+		enabled && !options.isPending,
+		() => getBulkPreview(sources),
+	);
+}
+function useReviewQuery<T>(
+	sources: BulkSource[],
+	hiddenIds: string | undefined,
+	key: readonly unknown[],
+	enabled: boolean,
+	queryFn: (context: { signal: AbortSignal }) => Promise<T>,
+) {
+	const review = useId();
+	const client = useQueryClient();
+	const queryKey = [...key, review, sources, hiddenIds];
 	const preview = useQuery({
 		queryKey,
 		meta: {
@@ -40,12 +96,8 @@ export function useBulkPreview(
 				...(hiddenIds?.split(",").map(Number) ?? []),
 			]),
 		},
-		queryFn: () => getBulkPreview(sources),
-		enabled:
-			enabled &&
-			hiddenIds !== undefined &&
-			sources.length > 0 &&
-			!options.isPending,
+		queryFn,
+		enabled: enabled && hiddenIds !== undefined && sources.length > 0,
 		staleTime: Infinity,
 		gcTime: 0,
 		retry: false,

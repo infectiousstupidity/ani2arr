@@ -1,7 +1,8 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { parseAniListId } from "@/anilist/types";
 import { parseMyAnimeListId } from "@/myanimelist/types";
 import { parseTmdbId, parseTvdbId } from "@/providers/schemas";
+import { SeerrClient } from "@/providers/seerr/client";
 import { ErrorCode } from "@/shared/errors/error.types";
 import { seerrHandlers } from "./seerr.handlers";
 
@@ -28,6 +29,7 @@ const manualStoreMock = vi.hoisted(() => ({
 	setManualSeerrTarget: vi.fn(),
 }));
 
+const bumpSeerrRequestRevisionMock = vi.hoisted(() => vi.fn());
 const bumpMappingsRevisionMock = vi.hoisted(() => vi.fn());
 const getUniqueAniListIdForSourceMock = vi.hoisted(() => vi.fn());
 
@@ -45,6 +47,7 @@ vi.mock("@/mapping/upstream.store", () => ({
 
 vi.mock("@/rpc/revision-signals", () => ({
 	bumpMappingsRevision: bumpMappingsRevisionMock,
+	bumpSeerrRequestRevision: bumpSeerrRequestRevisionMock,
 }));
 
 const aid = parseAniListId;
@@ -213,6 +216,79 @@ describe("seerrHandlers", () => {
 		expect(apiServicesMock.seerrClient.requestMedia).not.toHaveBeenCalled();
 		expect(apiServicesMock.seerrClient.getMediaStatus).not.toHaveBeenCalled();
 		expect(apiServicesMock.seerrClient.getMediaDetails).not.toHaveBeenCalled();
+	});
+
+	describe("request creation", () => {
+		const input = {
+			mediaType: "tv" as const,
+			tmdbId: tmdb(701),
+			seasons: [2, 3],
+		};
+		const fetchMock = vi.fn<typeof fetch>();
+		beforeEach(() => {
+			const client = new SeerrClient({ hasUrlPermission: async () => true });
+			apiServicesMock.seerrClient.requestMedia.mockImplementation(
+				client.requestMedia.bind(client),
+			);
+			requireSeerrConnectionMock.mockResolvedValue({
+				url: "https://seerr.example",
+				auth: { mode: "session" },
+				account: { id: 2, displayName: "Member" },
+			});
+			vi.stubGlobal("fetch", fetchMock);
+			fetchMock.mockResolvedValueOnce(
+				Response.json({ id: 2, displayName: "Member" }),
+			);
+		});
+		afterEach(() => {
+			vi.unstubAllGlobals();
+		});
+
+		it("publishes only verified creation and credits only the new season, not the nested request history", async () => {
+			fetchMock.mockResolvedValueOnce(
+				Response.json(
+					{
+						id: 2,
+						type: "tv",
+						status: 1,
+						is4k: false,
+						requestedBy: { id: 2, permissions: 32 },
+						media: {
+							mediaType: "tv",
+							tmdbId: 701,
+							requests: [{ id: 1, seasons: [{ seasonNumber: 2 }] }],
+						},
+						seasons: [{ id: 2, seasonNumber: 3, status: 1 }],
+					},
+					{ status: 201 },
+				),
+			);
+			await expect(
+				seerrHandlers.requestInSeerr(input, "origin"),
+			).resolves.toEqual({ id: 2, status: 1, seasons: [3] });
+			expect(bumpSeerrRequestRevisionMock).toHaveBeenCalledExactlyOnceWith({
+				mediaType: "tv",
+				tmdbId: 701,
+				origin: "origin",
+			});
+		});
+
+		it.each([201, 202, 409])(
+			"does not publish success or retry an unconfirmed HTTP %i",
+			async (status) => {
+				fetchMock.mockResolvedValueOnce(
+					Response.json(
+						{ message: "No seasons available to request" },
+						{ status },
+					),
+				);
+				await expect(seerrHandlers.requestInSeerr(input)).rejects.toMatchObject(
+					{ details: { status } },
+				);
+				expect(bumpSeerrRequestRevisionMock).not.toHaveBeenCalled();
+				expect(fetchMock).toHaveBeenCalledTimes(2);
+			},
+		);
 	});
 
 	it("returns AniList entries sharing the same effective Seerr target", async () => {

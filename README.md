@@ -47,7 +47,11 @@ On [Browse anime](https://anilist.co/search/anime), hover or focus a card to hid
 
 Choose **Select** to pick titles, or **Select loaded** to select the cards already loaded on this page. This does not fetch an entire season. New results stay unselected. Changing the search or leaving selection mode clears your selection.
 
-Review the matches and monitoring settings before adding. Two installments may create just one Sonarr series, which can include episodes from hidden titles. Existing entries are never edited. Radarr won't monitor collections, and immediate searches are off unless you opt in for this run. Only existing tags are supported. Bulk requests through Seerr are not included.
+In review, narrow the selection by format or AniList season year. Multiple values within one filter match any of those values. When both filters are active, titles must match both. A title missing a required value is marked **Unverified** and left out. **Clear filters** keeps manual exclusions. Filters use local metadata, not a new AniList search.
+
+Review the matches and monitoring settings before adding. Two installments may create just one Sonarr series, which can include episodes from hidden titles. Existing entries are never edited. Radarr won't monitor collections, and immediate searches are off unless you opt in for this run. Only existing tags are supported.
+
+With a verified Seerr browser session and Seerr browse actions enabled, choose **Preview Seerr** instead of direct adds. The preview supports Seerr 3.5.2 and uses saved matches. It checks standard-quality coverage and quota, counting shared seasons once. If Seerr requires a whole series, the preview flags incomplete selections rather than expanding them. This is read-only: use individual title actions to send requests. API-key connections remain single-title only.
 
 On browsers without the Navigation API, confirm each addition separately using **Review remaining**. Keep the tab open. Stopping prevents further additions but cannot undo one already sent. If the result is uncertain, check the library before trying again.
 

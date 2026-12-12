@@ -14,6 +14,7 @@ import type {
 } from "@/rpc/bulk";
 import { openOptionsPage } from "@/rpc/runtime-messages";
 import Button from "@/shared/ui/primitives/button";
+import { useBulkFilters } from "./bulk-filters";
 
 interface PlanProps {
 	sources: BulkSource[];
@@ -27,18 +28,17 @@ interface PlanProps {
 }
 
 function groupTitles(
-	sources: BulkSource[],
+	sources: Map<AniListId, BulkSource>,
 	preview: BulkPreview,
 	closedTargets: Set<string>,
 	excluded: Set<AniListId>,
 	automatic: boolean,
 	search: boolean,
 ) {
-	const rows = new Map(preview.rows.map((row) => [row.anilistId, row]));
 	const groups = new Map<string, BulkOperation>();
 	const counts = { included: 0, existing: 0, blocked: 0, excluded: 0 };
-	const titles = sources.map((source) => {
-		const row = rows.get(source.anilistId)!;
+	const titles = preview.rows.map((row) => {
+		const source = sources.get(row.anilistId)!;
 		const { provider, externalId } = row;
 		const destination = preview.destinations.find(
 			(d) => d.provider === provider,
@@ -159,20 +159,33 @@ export function BulkPlan({
 	// Never carry consent over to a changed plan.
 	const search = searchFor === data;
 	const automatic = automaticFor === data;
+	const { controls, matches, unverified, filteredCount } = useBulkFilters(
+		data?.rows ?? [],
+	);
+	const byId = new Map(sources.map((source) => [source.anilistId, source]));
 	const plan =
 		data &&
-		groupTitles(sources, data, closedTargets, excluded, automatic, search);
+		groupTitles(
+			byId,
+			{ ...data, rows: matches },
+			closedTargets,
+			excluded,
+			automatic,
+			search,
+		);
 	const count = plan?.groups.size ?? 0;
 	const confirmation = confirmationCopy(count, singleStep);
 
-	let message = "Checking matches and library snapshots…";
-	if (hiddenIds === undefined)
-		message = "Restore access to hidden settings before continuing.";
-	else if (sources.length === 0) message = "No visible titles to review.";
-	else if (needsRefresh)
-		message = "Refresh review after matching to check the latest targets.";
-	else if (preview.isError)
-		message = "Could not check every title. Refresh review before adding.";
+	function pendingMessage() {
+		if (hiddenIds === undefined)
+			return "Restore access to hidden settings before continuing.";
+		if (sources.length === 0) return "No visible titles to review.";
+		if (needsRefresh)
+			return "Refresh review after matching to check the latest targets.";
+		if (preview.isError)
+			return "Could not check every title. Refresh review before adding.";
+		return "Checking matches and library snapshots…";
+	}
 
 	function refresh() {
 		setAutomaticFor(null);
@@ -192,6 +205,8 @@ export function BulkPlan({
 			<div className="flex flex-wrap items-center justify-between gap-2 pb-3">
 				<p role="status">
 					{sources.length + hiddenCount} selected · {hiddenCount} hidden
+					{filteredCount > 0 && ` · ${filteredCount} filtered out`}
+					{unverified.length > 0 && ` · ${unverified.length} unverified`}
 					{plan &&
 						` · ${plan.counts.included} included · ${plan.counts.existing} in library · ${plan.counts.blocked} need review · ${plan.counts.excluded} excluded · ${count} to add`}
 				</p>
@@ -209,9 +224,10 @@ export function BulkPlan({
 					Refresh review
 				</Button>
 			</div>
+			{plan && controls}
 			{!plan || !data ? (
 				<p className="py-6" role="status">
-					{message}
+					{pendingMessage()}
 				</p>
 			) : (
 				<div className="grid min-h-36 gap-4 overflow-y-auto overscroll-contain md:grid-cols-[3fr_2fr] md:overflow-hidden">
@@ -259,6 +275,10 @@ export function BulkPlan({
 											<strong>{source.title}</strong>
 											<span className="text-xs">{statusLabels[status]}</span>
 										</div>
+										<p className="text-xs text-text-secondary">
+											{row.format?.replace("_", " ") ?? "Unknown format"} ·{" "}
+											{row.seasonYear ?? "Unknown year"}
+										</p>
 										<Mapping source={source} row={row} onMatch={match} />
 										{reason && <p>{reason}</p>}
 										{other && (
@@ -273,6 +293,18 @@ export function BulkPlan({
 								</li>
 							);
 						})}
+						{unverified.map(({ anilistId, format, seasonYear }) => (
+							<li key={anilistId} className="py-3 pr-2 wrap-anywhere">
+								<strong>{byId.get(anilistId)!.title}</strong>
+								<p className="text-xs text-text-secondary">
+									Unverified · {format?.replace("_", " ") ?? "Unknown format"} ·{" "}
+									{seasonYear ?? "Unknown year"} · Not included
+								</p>
+							</li>
+						))}
+						{filteredCount === sources.length && (
+							<li>No titles match these filters.</li>
+						)}
 					</ul>
 					<aside className="space-y-3 rounded-xl bg-bg-secondary p-4 wrap-anywhere md:overflow-y-auto">
 						<div className="flex items-center justify-between">

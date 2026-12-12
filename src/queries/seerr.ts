@@ -23,6 +23,7 @@ import type {
 	ClearManualSeerrTargetInput,
 } from "@/rpc/types";
 import { ErrorCode, type ExtensionError } from "@/shared/errors/error.types";
+import { createError, normalizeError } from "@/shared/errors/error-utils";
 import {
 	normalizeSeerrMediaStatusRequest,
 	normalizeSeerrSearchRequest,
@@ -213,11 +214,36 @@ export const useRequestInSeerr = () => {
 
 	return useMutation<RequestInSeerrOutput, ExtensionError, RequestInSeerrInput>(
 		{
-			mutationFn: (input) =>
-				getAni2arrApi().requestInSeerr(
-					input,
-					getOrCreateSeerrRequestOrigin(queryClient),
-				),
+			retry: false,
+			networkMode: "always",
+			mutationFn: async (input) => {
+				try {
+					const receipt = await getAni2arrApi().requestInSeerr(
+						input,
+						getOrCreateSeerrRequestOrigin(queryClient),
+					);
+					if (receipt) return receipt;
+				} catch (error) {
+					const failure = normalizeError(error);
+					if (
+						failure.code !== ErrorCode.UNKNOWN_ERROR &&
+						failure.code !== ErrorCode.NETWORK_ERROR
+					)
+						throw failure;
+				}
+				// Losing the background reply does not mean the POST failed.
+				throw createError(
+					ErrorCode.API_ERROR,
+					"No reliable Seerr request reply.",
+					"The request may have gone through. Check Seerr before trying again.",
+					{ seerrRequest: "uncertain" },
+				);
+			},
+			onError: async (error, variables) => {
+				if (error.details?.seerrRequest) {
+					await invalidateAfterSeerrRequest(queryClient, variables);
+				}
+			},
 			onSuccess: (_request, variables) => {
 				// A successful request may have finished on the previous connection.
 				return invalidateAfterSeerrRequest(queryClient, variables);
