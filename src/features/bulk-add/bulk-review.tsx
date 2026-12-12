@@ -10,9 +10,11 @@ import { useOnHide } from "@/queries/hidden-anime";
 import { addBulkTarget, getBulkPreview } from "@/queries/bulk-add";
 import type { BulkOperation, BulkResult, BulkSource } from "@/rpc/bulk";
 import Button from "@/shared/ui/primitives/button";
+import { SeerrPlan } from "./seerr-plan";
 import { BulkPlan } from "./bulk-plan";
 
 interface BulkReviewProps {
+	destination?: "seerr" | "library";
 	sources: BulkSource[];
 	hidden: Record<number, string> | undefined;
 	context?: string;
@@ -213,7 +215,7 @@ function wrapReviewFocus(event: React.KeyboardEvent<HTMLDivElement>) {
 		return;
 	const controls = [
 		...event.currentTarget.querySelectorAll<HTMLElement>(
-			"button:not([disabled]), input:not([disabled])",
+			"button:not([disabled]), input:not([disabled]), [tabindex='0']",
 		),
 	];
 	const first = controls[0];
@@ -231,6 +233,7 @@ function currentContext() {
 }
 
 export function BulkReview({
+	destination,
 	context,
 	navigation,
 	onRetryHidden,
@@ -363,6 +366,7 @@ export function BulkReview({
 	}
 
 	const visible = scope?.filter((source) => !removed.has(source.anilistId));
+	const libraryTitle = scope ? "Review library additions" : "Library results";
 	const closedTargets = new Set(
 		attempts
 			.filter(
@@ -381,7 +385,7 @@ export function BulkReview({
 			<Dialog.Portal container={container}>
 				<Dialog.Overlay className="a2a-modal-overlay fixed inset-0 z-[2147483598] bg-black/60" />
 				<Dialog.Content
-					className="fixed inset-0 z-[2147483599] m-auto flex max-h-dvh w-full max-w-250 flex-col overflow-y-auto bg-bg-primary p-4 text-sm text-text-primary shadow-2xl md:h-[80dvh] md:rounded-2xl md:p-7 [&_button:focus-visible]:underline [&_input:focus-visible]:scale-125"
+					className="fixed inset-0 z-[2147483599] m-auto flex max-h-dvh w-full max-w-250 flex-col overflow-y-auto bg-bg-primary p-4 text-sm text-text-primary shadow-2xl md:h-[80dvh] md:rounded-2xl md:p-7 [&_button:focus-visible]:underline [&_input:focus-visible]:outline-2! [&_input:focus-visible]:outline-text-primary! [&_input:focus-visible]:-outline-offset-2!"
 					onKeyDownCapture={wrapReviewFocus}
 					onWheel={(event) => event.stopPropagation()}
 					onTouchMove={(event) => event.stopPropagation()}
@@ -399,10 +403,15 @@ export function BulkReview({
 								tabIndex={-1}
 								className="text-xl font-semibold"
 							>
-								{scope ? "Review library additions" : "Library results"}
+								{destination === "seerr"
+									? "Preview Seerr requests"
+									: libraryTitle}
 							</Dialog.Title>
 							<Dialog.Description className="text-xs text-text-secondary">
-								AniList selection · Direct adds
+								AniList selection ·{" "}
+								{destination === "seerr"
+									? "Read only · No requests will be sent"
+									: "Direct adds"}
 							</Dialog.Description>
 						</div>
 						<Button variant="outline" size="sm" onClick={close}>
@@ -411,7 +420,7 @@ export function BulkReview({
 					</header>
 					{!hidden && (
 						<p role="alert">
-							Hidden anime unavailable. Adds are paused.{" "}
+							Hidden anime unavailable. Review paused.{" "}
 							{onRetryHidden && (
 								<Button variant="outline" onClick={onRetryHidden}>
 									Retry
@@ -419,7 +428,10 @@ export function BulkReview({
 							)}
 						</p>
 					)}
-					{scope && visible ? (
+					{destination === "seerr" && visible && (
+						<SeerrPlan sources={visible} hiddenIds={hiddenIds} />
+					)}
+					{destination !== "seerr" && scope && visible && (
 						<BulkPlan
 							sources={visible}
 							hiddenCount={scope.length - visible.length}
@@ -430,7 +442,8 @@ export function BulkReview({
 							onConfirm={(operations) => void run(operations)}
 							onMatch={onMatch}
 						/>
-					) : (
+					)}
+					{!scope && (
 						<RunReport
 							attempts={attempts}
 							total={total}

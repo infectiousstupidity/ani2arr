@@ -8,11 +8,16 @@ import { useOnHide, useSetAnimeHidden } from "@/queries/hidden-anime";
 import type { BulkSource } from "@/rpc/bulk";
 import Button from "@/shared/ui/primitives/button";
 
+export interface ReviewSelection {
+	sources: BulkSource[];
+	destination: "library" | "seerr";
+}
 interface BrowseActionsProps {
 	targets: readonly BrowseCardTarget[];
 	hidden: Record<number, string>;
 	portalContainer: HTMLElement;
-	onReview: (sources: BulkSource[]) => void;
+	onReview: (selection: ReviewSelection) => void;
+	seerrPreview?: boolean;
 	inactive?: boolean;
 }
 
@@ -84,11 +89,34 @@ function useHiddenMarks(
 	}, [cards, hidden, revealed]);
 }
 
+function selectionSnapshot(
+	cards: ReturnType<typeof getCards>,
+	selection: Map<AniListId, BulkSource> | null,
+	effectiveHidden: Record<number, string>,
+) {
+	const selected = selection
+		? [...selection.values()].filter(
+				(source) => effectiveHidden[source.anilistId] === undefined,
+			)
+		: [];
+	const loaded = new Map<AniListId, BulkSource>();
+	const hiddenIds = new Set<AniListId>();
+	for (const { source } of cards) {
+		if (effectiveHidden[source.anilistId] === undefined) {
+			loaded.set(source.anilistId, source);
+		} else {
+			hiddenIds.add(source.anilistId);
+		}
+	}
+
+	return { selected, loaded, hiddenIds };
+}
 export function BrowseActions({
 	targets,
 	hidden,
 	portalContainer,
 	onReview,
+	seerrPreview,
 	inactive = false,
 }: BrowseActionsProps) {
 	const cards = useMemo(() => getCards(targets), [targets]);
@@ -105,7 +133,8 @@ export function BrowseActions({
 	const mutation = useSetAnimeHidden();
 	const modeButton = useRef<HTMLButtonElement>(null);
 	const reviewButton = useRef<HTMLButtonElement>(null);
-	const reviewing = useRef(false);
+	const seerrButton = useRef<HTMLButtonElement>(null);
+	const reviewing = useRef<ReviewSelection["destination"] | null>(null);
 	const pending = mutation.isPending ? mutation.variables : null;
 	const effectiveHidden = pending?.title
 		? { ...hidden, [pending.anilistId]: pending.title }
@@ -134,8 +163,11 @@ export function BrowseActions({
 
 	useLayoutEffect(() => {
 		if (!inactive && reviewing.current) {
-			reviewing.current = false;
-			const review = reviewButton.current;
+			const review =
+				reviewing.current === "seerr"
+					? seerrButton.current
+					: reviewButton.current;
+			reviewing.current = null;
 			if (review && !review.disabled) review.focus();
 			else modeButton.current?.focus();
 		}
@@ -167,19 +199,14 @@ export function BrowseActions({
 	}
 
 	if (inactive) return null;
-	const selected = selection
-		? [...selection.values()].filter(
-				(source) => effectiveHidden[source.anilistId] === undefined,
-			)
-		: [];
-	const loaded = new Map<AniListId, BulkSource>();
-	const hiddenIds = new Set<AniListId>();
-	for (const { source } of cards) {
-		if (effectiveHidden[source.anilistId] === undefined) {
-			loaded.set(source.anilistId, source);
-		} else {
-			hiddenIds.add(source.anilistId);
-		}
+	const { selected, loaded, hiddenIds } = selectionSnapshot(
+		cards,
+		selection,
+		effectiveHidden,
+	);
+	function review(destination: ReviewSelection["destination"]) {
+		reviewing.current = destination;
+		onReview({ sources: withLoadedCovers(selected, targets), destination });
 	}
 
 	return (
@@ -314,14 +341,23 @@ export function BrowseActions({
 								ref={reviewButton}
 								size="sm"
 								disabled={selected.length === 0 || mutation.isPending}
-								onClick={() => {
-									reviewing.current = true;
-									onReview(withLoadedCovers(selected, targets));
-								}}
+								onClick={() => review("library")}
 							>
-								Review {selected.length}{" "}
-								{selected.length === 1 ? "title" : "titles"}
+								{seerrPreview ? "Review library adds · " : "Review "}
+								{selected.length} {selected.length === 1 ? "title" : "titles"}
 							</Button>
+							{seerrPreview && (
+								<Button
+									type="button"
+									ref={seerrButton}
+									size="sm"
+									variant="secondary"
+									disabled={selected.length === 0 || mutation.isPending}
+									onClick={() => review("seerr")}
+								>
+									Preview Seerr
+								</Button>
+							)}
 						</>
 					)}
 				</section>,

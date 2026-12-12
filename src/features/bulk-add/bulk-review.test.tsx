@@ -17,6 +17,7 @@ import { createDefaultPublicOptions } from "@/settings/schema";
 import { BulkReview } from "./bulk-review";
 
 const rpc = {
+	getSeerrPreview: vi.fn<Ani2arrApi["getSeerrPreview"]>(),
 	getBulkPreview: vi.fn<Ani2arrApi["getBulkPreview"]>(),
 	addBulkTarget: vi.fn<Ani2arrApi["addBulkTarget"]>(),
 };
@@ -43,9 +44,16 @@ const extra: BulkSource = {
 	format: "TV",
 };
 function preview(sources: BulkSource[]): BulkPreview {
+	const years = new Map([
+		[first.anilistId, 2022],
+		[sequel.anilistId, 2024],
+		[film.anilistId, 2023],
+	]);
 	return {
 		rows: sources.map(({ anilistId, format }) => ({
 			anilistId,
+			format,
+			seasonYear: years.get(anilistId) ?? null,
 			provider: format === "MOVIE" ? "radarr" : "sonarr",
 			externalId: anilistId === 4 ? 7 : 42,
 			status: "ready",
@@ -99,6 +107,7 @@ afterEach(() => {
 async function render(
 	sources: BulkSource[],
 	hidden: Record<number, string> | null = {},
+	destination: "seerr" | "library" = "library",
 ) {
 	await act(() =>
 		root.render(
@@ -106,6 +115,7 @@ async function render(
 				<QueryClientProvider client={client}>
 					<BulkReview
 						navigation={navigation.signal}
+						destination={destination}
 						sources={sources}
 						hidden={hidden ?? undefined}
 						container={host}
@@ -131,6 +141,147 @@ async function click(name: string) {
 	await act(() => button(name).click());
 	await act(() => vi.advanceTimersByTimeAsync(10));
 }
+
+it("keeps a Seerr selection read-only, deduplicates overlapping seasons and never widens whole-series scope", async () => {
+	rpc.getSeerrPreview.mockImplementation(async (sources) => ({
+		remaining: { movie: null, tv: 1 },
+		rows: sources.map(({ anilistId, format }) => ({
+			anilistId,
+			format,
+			seasonYear: 2023,
+			tmdbId: 42,
+			status: "ready",
+			...(format === "MOVIE"
+				? { mediaType: "movie" as const }
+				: {
+						mediaType: "tv" as const,
+						seasons: anilistId === 1 ? [1, 2] : [2, 3],
+						missing: anilistId === 1 ? [2] : [2, 3],
+						required: [2, 3],
+					}),
+		})),
+	}));
+	const sources = [first, sequel, film];
+	await render(sources, {}, "seerr");
+	expect(host.textContent).toContain("No requests will be sent");
+	expect(host.textContent).toContain("Movies: 1 selected");
+	expect(host.textContent).toContain("Eligible TV seasons: 2 selected");
+	expect(host.textContent).toContain("Over quota");
+	act(() =>
+		host
+			.querySelector<HTMLInputElement>('[aria-label="Include Meridian II"]')!
+			.click(),
+	);
+	expect(host.textContent).toContain("requires the whole series");
+	expect(host.textContent).toContain("Missing seasons: 2");
+	expect(host.textContent).not.toContain("Over quota");
+	toggleFilter("MOVIE");
+	expect(host.textContent).not.toContain("TV · TMDB");
+	await click("Clear filters");
+	expect(host.textContent).toContain("requires the whole series");
+	expect(rpc.getSeerrPreview).toHaveBeenCalledTimes(1);
+	await render(sources, { 1: "Meridian" }, "seerr");
+	expect(rpc.getSeerrPreview).toHaveBeenLastCalledWith([sequel, film]);
+	expect(host.querySelector("aside")?.textContent).not.toContain("TV · TMDB");
+	expect(rpc.getBulkPreview).not.toHaveBeenCalled();
+	expect(rpc.addBulkTarget).not.toHaveBeenCalled();
+});
+
+it("rechecks Seerr after switching windows and hides previously verified quota until confirmed", async () => {
+	const pending =
+		Promise.withResolvers<Awaited<ReturnType<Ani2arrApi["getSeerrPreview"]>>>();
+	rpc.getSeerrPreview
+		.mockResolvedValueOnce({
+			rows: [
+				{
+					anilistId: first.anilistId,
+					format: "TV",
+					seasonYear: 2020,
+					status: "ready",
+					mediaType: "tv",
+					tmdbId: 1,
+					missing: [1],
+				},
+			],
+			remaining: { movie: 1, tv: 7 },
+		})
+		.mockReturnValueOnce(pending.promise);
+	await render([first], {}, "seerr");
+	expect(host.textContent).toContain("7 remaining");
+	const summary = host.querySelector("aside")!;
+	expect(summary.tabIndex).toBe(0);
+	act(() => {
+		summary.focus();
+		summary.dispatchEvent(
+			new KeyboardEvent("keydown", {
+				key: "Tab",
+				bubbles: true,
+				cancelable: true,
+			}),
+		);
+	});
+	expect(document.activeElement).toBe(button("Close"));
+	await act(async () => {
+		globalThis.dispatchEvent(new Event("focus"));
+		await vi.advanceTimersByTimeAsync(10);
+	});
+	expect(host.textContent).not.toContain("7 remaining");
+	await act(async () => {
+		pending.resolve({
+			rows: [
+				{
+					anilistId: first.anilistId,
+					format: "TV",
+					seasonYear: 2020,
+					status: "blocked",
+					reason: "No saved Seerr match.",
+				},
+			],
+		});
+		await vi.advanceTimersByTimeAsync(10);
+	});
+	expect(host.textContent).toContain("Quota not checked");
+	expect(host.textContent).not.toContain("0 remaining");
+});
+
+it("discards stale Seerr coverage on a mapping or session change, without falling back to direct adds", async () => {
+	const late =
+		Promise.withResolvers<Awaited<ReturnType<Ani2arrApi["getSeerrPreview"]>>>();
+	rpc.getSeerrPreview
+		.mockReturnValueOnce(late.promise)
+		.mockResolvedValueOnce({ rows: [], remaining: { movie: null, tv: null } })
+		.mockRejectedValueOnce(new Error("Disconnected"));
+	await render([first], {}, "seerr");
+	await act(async () => {
+		invalidateAfterMappingsRevision(client, [first.anilistId]);
+		globalThis.dispatchEvent(new Event("focus"));
+		await vi.advanceTimersByTimeAsync(20);
+		expect(rpc.getSeerrPreview).toHaveBeenCalledTimes(1);
+		late.resolve({
+			rows: [
+				{
+					anilistId: first.anilistId,
+					format: "TV",
+					seasonYear: null,
+					status: "existing",
+					reason: "Stale coverage",
+				},
+			],
+			remaining: { movie: null, tv: null },
+		});
+		await vi.advanceTimersByTimeAsync(20);
+	});
+	expect(rpc.getSeerrPreview).toHaveBeenCalledTimes(2);
+	expect(host.textContent).toContain("Could not verify Seerr");
+	await act(async () => {
+		resetAfterProviderConnectionChange(client, "seerr");
+		await vi.advanceTimersByTimeAsync(20);
+	});
+	expect(rpc.getSeerrPreview).toHaveBeenCalledTimes(3);
+	expect(host.textContent).not.toContain("Stale coverage");
+	expect(host.textContent).toContain("Could not verify Seerr");
+	expect(rpc.getBulkPreview).not.toHaveBeenCalled();
+});
 
 it("wraps Tab at enabled controls even when the last action is disabled", async () => {
 	const container = document.createElement("div");
@@ -207,6 +358,101 @@ it("counts distinct provider targets after exclusions and sends only the frozen 
 			},
 		],
 	]);
+});
+
+function toggleFilter(value: string) {
+	act(() =>
+		host
+			.querySelector<HTMLInputElement>(
+				`fieldset input[value="${CSS.escape(value)}"]`,
+			)!
+			.click(),
+	);
+}
+
+it("filters contributors locally before grouping shared TVDB and same-number TMDB targets", async () => {
+	vi.stubGlobal("fetch", vi.fn());
+	await render([first, sequel, film, { ...extra, format: null }]);
+	toggleFilter("2022");
+	expect(host.textContent).toContain("1 unverified");
+	expect(host.textContent).toContain("Unknown year");
+	expect(button("Add 1 item").disabled).toBe(false);
+	toggleFilter("2024");
+	expect(host.textContent).toContain("2 included");
+	expect(button("Add 1 item").disabled).toBe(false);
+	toggleFilter("2022");
+	expect(host.textContent).toContain("1 included");
+	expect(host.textContent).toContain(sequel.title);
+	toggleFilter("TV");
+	toggleFilter("2023");
+	toggleFilter("2024");
+	expect(button("Add 0 items").disabled).toBe(true);
+	toggleFilter("MOVIE");
+	expect(button("Add 1 item").disabled).toBe(false);
+	toggleFilter("2024");
+	expect(rpc.getBulkPreview).toHaveBeenCalledOnce();
+	expect(rpc.addBulkTarget).not.toHaveBeenCalled();
+	expect(fetch).not.toHaveBeenCalled();
+	await click("Add 2 items");
+	expect(
+		rpc.addBulkTarget.mock.calls.map(([op]) => [op.provider, op.sources]),
+	).toEqual([
+		["sonarr", [{ ...sequel, origin: "upstream" }]],
+		["radarr", [{ ...film, origin: "upstream" }]],
+	]);
+});
+
+it("keeps filters across refresh and hiding, then clears without restoring unchecked or hidden titles", async () => {
+	const sources = [first, sequel, film, { ...extra, format: null }];
+	await render(sources);
+	act(() =>
+		host
+			.querySelector<HTMLInputElement>('[aria-label="Include Meridian"]')!
+			.click(),
+	);
+	toggleFilter("TV");
+	expect(host.textContent).toContain("1 unverified");
+	expect(button("Add 1 item").disabled).toBe(false);
+	toggleFilter("2024");
+	await render(sources, { 2: sequel.title });
+	await render(sources);
+	expect(button("Add 0 items").disabled).toBe(true);
+	toggleFilter("2024");
+	expect(button("Add 0 items").disabled).toBe(true);
+	const changed = preview([first, film, extra]);
+	changed.rows[2]!.externalId = 99;
+	rpc.getBulkPreview.mockResolvedValueOnce(changed);
+	await click("Refresh review");
+	expect(button("Add 1 item").disabled).toBe(false);
+	expect(host.textContent).toContain("TVDB 99");
+	await click("Clear filters");
+	expect(host.textContent).not.toContain(sequel.title);
+	expect(host.textContent).toContain("1 excluded");
+	await click("Add 2 items");
+	expect(
+		rpc.addBulkTarget.mock.calls.map(([op]) => [op.provider, op.externalId]),
+	).toEqual([
+		["radarr", 42],
+		["sonarr", 99],
+	]);
+});
+
+it("retries only filtered failure contributors and retains earlier failures", async () => {
+	rpc.addBulkTarget
+		.mockResolvedValueOnce({ status: "failed" })
+		.mockResolvedValueOnce({ status: "failed" });
+	await render([first, sequel, film]);
+	await click("Add 2 items");
+	await click("Review failures");
+	toggleFilter("2024");
+	await click("Add 1 item");
+	expect(rpc.addBulkTarget).toHaveBeenLastCalledWith(
+		expect.objectContaining({ sources: [{ ...sequel, origin: "upstream" }] }),
+	);
+	await click("Review failures");
+	expect(rpc.getBulkPreview).toHaveBeenLastCalledWith([first, film]);
+	expect(host.textContent).toContain("Already covered");
+	expect(button("Add 1 item").disabled).toBe(false);
 });
 
 it("requires explicit automatic and search opt-ins, never confirms unknown membership or restores a hidden title", async () => {

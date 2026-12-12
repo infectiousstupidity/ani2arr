@@ -250,17 +250,52 @@ describe("bulk preview", () => {
 		]);
 	});
 	it("keeps shared contributors and same-number movie separate with one read per resource", async () => {
+		services.anilistMetadataStore.getMetadata.mockResolvedValue({
+			metadata: [
+				{ id: 3, format: "MOVIE", seasonYear: 2023 },
+				{
+					id: 1,
+					format: "MUSIC",
+					seasonYear: 2022,
+					titles: { english: "private" },
+				},
+			],
+		});
 		const preview = await getBulkPreview([
 			source(1),
 			source(1),
-			source(2),
-			source(3, "MOVIE"),
+			source(2, null),
+			source(3, null),
 		]);
 		expect(preview.rows).toMatchObject([
-			{ anilistId: 1, provider: "sonarr", externalId: 42, status: "ready" },
-			{ anilistId: 2, provider: "sonarr", externalId: 42, status: "ready" },
-			{ anilistId: 3, provider: "radarr", externalId: 42, status: "ready" },
+			{
+				anilistId: 1,
+				format: "TV",
+				seasonYear: 2022,
+				provider: "sonarr",
+				externalId: 42,
+				status: "ready",
+			},
+			{
+				anilistId: 2,
+				format: null,
+				seasonYear: null,
+				provider: "sonarr",
+				externalId: 42,
+				status: "ready",
+			},
+			{
+				anilistId: 3,
+				format: "MOVIE",
+				seasonYear: 2023,
+				provider: "radarr",
+				externalId: 42,
+				status: "ready",
+			},
 		]);
+		expect(
+			services.anilistMetadataStore.getMetadata,
+		).toHaveBeenCalledExactlyOnceWith([1, 2, 3]);
 		expect(mappings).toHaveBeenCalledExactlyOnceWith([1, 2, 3]);
 		expect(settings).toHaveBeenCalledOnce();
 		for (const client of [sonarrClient, radarrClient]) {
@@ -334,8 +369,11 @@ describe("bulk preview", () => {
 		expect(rows).toMatchObject([
 			{ status: "blocked", reason: expect.stringMatching(/hidden/) },
 			{ status: "ready", provider: "radarr", origin: "auto" },
-			{ status: "blocked" },
+			{ status: "blocked", format: null, seasonYear: null },
 		]);
+		expect(
+			services.anilistMetadataStore.getMetadata,
+		).toHaveBeenCalledExactlyOnceWith([1, 3]);
 		expect(JSON.stringify(rows)).not.toContain("private");
 		expect(mappings).toHaveBeenCalledWith([1, 3, 4, 2]);
 		expect(await resolveBulkRows([source(1)])).toMatchObject([

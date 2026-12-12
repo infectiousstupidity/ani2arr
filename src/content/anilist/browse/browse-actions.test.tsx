@@ -66,6 +66,7 @@ function render(
 	hidden: Record<number, string> = {},
 	inactive = false,
 	context = "anime",
+	seerrPreview = false,
 ) {
 	const targets = scanBrowseCardTargets({ adapter: anilistBrowseAdapter });
 	act(() =>
@@ -79,6 +80,7 @@ function render(
 						inactive={inactive}
 						portalContainer={toolbar}
 						onReview={review}
+						seerrPreview={seerrPreview}
 					/>
 				</QueryClientProvider>
 			</StrictMode>,
@@ -146,6 +148,23 @@ it("hides duplicate layout items, undoes a specific earlier hide and cleans up r
 	expect(page.querySelector("[data-a2a-hidden],button")).toBeNull();
 });
 
+it("opens the same selection exclusively in Seerr preview and restores its trigger", () => {
+	addCard(grid(), 1);
+	render();
+	act(() => button("Select").click());
+	act(() => button("Select loaded").click());
+	expect(toolbar.textContent).not.toContain("Preview Seerr");
+	render({}, false, "anime", true);
+	act(() => button("Preview Seerr").click());
+	expect(review).toHaveBeenLastCalledWith({
+		destination: "seerr",
+		sources: [{ anilistId: 1, title: "Anime 1", format: null }],
+	});
+	render({}, true, "anime", true);
+	render({}, false, "anime", true);
+	expect(document.activeElement).toBe(button("Preview Seerr"));
+});
+
 it("keeps unique selected snapshots across append, clear loaded, review and remount, but not hide or restore", async () => {
 	const results = grid();
 	const a = addCard(results, 1);
@@ -168,9 +187,10 @@ it("keeps unique selected snapshots across append, clear loaded, review and remo
 	act(() => button("Clear loaded").click());
 	expect(checkbox(b.item).checked).toBe(false);
 	act(() => button("Review 1 title").click());
-	expect(review).toHaveBeenCalledWith([
-		{ anilistId: 1, title: "Anime 1", format: null },
-	]);
+	expect(review).toHaveBeenCalledWith({
+		destination: "library",
+		sources: [{ anilistId: 1, title: "Anime 1", format: null }],
+	});
 	render({}, true);
 	expect(page.querySelector("button, input")).toBeNull();
 	act(() => {

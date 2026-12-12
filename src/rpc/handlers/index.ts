@@ -6,6 +6,7 @@ import type { GetProviderFormResourcesInput } from "@/rpc/types";
 import { captureResetGuard } from "@/background/api-services";
 import { setAnimeHidden } from "@/settings/hidden-anime";
 import { addBulkTarget } from "./bulk-add";
+import { getSeerrPreview } from "./seerr-preview";
 import { getBulkPreview } from "./bulk-preview";
 import { anilistHandlers } from "./anilist.handlers";
 import { maintenanceHandlers } from "./maintenance.handlers";
@@ -53,6 +54,7 @@ export function createApiHandlers(
 			},
 		),
 		getBulkPreview: afterStorage(getBulkPreview),
+		getSeerrPreview: afterStorage(getSeerrPreview),
 		addBulkTarget: afterStorage(addBulkTarget),
 		...myAnimeListHandlers,
 		testSonarrConnection: afterSettings(

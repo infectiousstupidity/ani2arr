@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest";
 import { parseTmdbId, parseTvdbId } from "@/providers/schemas";
 import {
 	buildSeerrRequestPayload,
+	projectSeerrMedia,
 	readSeerrMediaDetails,
 	readSeerrMediaStatus,
 	readSeerrSearchResults,
@@ -213,7 +214,35 @@ describe("Seerr request helpers", () => {
 		).toEqual({ target: "not-requested", overall: "pending" });
 	});
 
-	it("treats one explicitly mapped partial season as available", () => {
+	it("keeps a failed delivery blocked after a scan, despite an approved season child", () => {
+		const media = projectSeerrMedia({
+			id: 832,
+			seasons: [{ seasonNumber: 1 }, { seasonNumber: 2 }],
+			mediaInfo: {
+				status: 1,
+				requests: [
+					{ status: 4, is4k: false, seasons: [{ seasonNumber: 1, status: 2 }] },
+					{ status: 4, is4k: true, seasons: [{ seasonNumber: 2, status: 2 }] },
+				],
+			},
+		});
+		expect(
+			readSeerrMediaStatus(media, { mediaType: "tv", seasons: [1] }).target,
+		).toBe("failed");
+		expect(readSeerrMediaDetails(media, "tv").seasons).toMatchObject([
+			{ status: "failed", requestable: false },
+			{ requestable: true },
+		]);
+		const movie = projectSeerrMedia({
+			id: 833,
+			mediaInfo: {
+				status: 3,
+				requests: [{ status: 4, is4k: false, seasons: [] }],
+			},
+		});
+		expect(readSeerrMediaDetails(movie, "movie").status).toBe("failed");
+	});
+	it("keeps one explicitly mapped partial season partial", () => {
 		expect(
 			readSeerrMediaStatus(
 				{
@@ -224,7 +253,7 @@ describe("Seerr request helpers", () => {
 				},
 				{ mediaType: "tv", seasons: [3] },
 			),
-		).toEqual({ target: "available", overall: "partial" });
+		).toEqual({ target: "partial", overall: "partial" });
 	});
 
 	it("keeps a multi-season target partial", () => {

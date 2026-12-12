@@ -3,7 +3,6 @@
 import * as v from "valibot";
 import { isAniListId, type AniListId } from "@/anilist/types";
 import {
-	anilistMetadataStore,
 	captureResetGuard,
 	radarrClient,
 	sonarrClient,
@@ -26,23 +25,24 @@ import {
 import { PROVIDERS, type Provider } from "@/providers/types";
 import type {
 	BulkDestination,
+	BulkEvidence,
 	BulkPreview,
 	BulkRow,
 	BulkSource,
 } from "@/rpc/bulk";
 import { resolveAnimeTargetRoute } from "@/rpc/target-provider";
-import { getHiddenAnime } from "@/settings/hidden-anime";
 import { getProviderCredentials } from "@/settings/provider-config";
 import { getExtensionOptionsSnapshot } from "@/settings/store";
 import type { ExtensionOptions } from "@/settings/types";
-import { parseAnimeFormat } from "@/shared/types/anime-format";
+import { getBulkSources } from "./bulk-sources";
 
 function resolveRow(
-	{ anilistId, format }: BulkSource,
+	evidence: BulkEvidence & { anilistId: AniListId },
 	mappedIdentities: ActiveMappingIdentity[],
 	hiddenTargets: Set<string>,
 ): BulkRow {
-	const blocked = { anilistId, status: "blocked" } as const;
+	const { anilistId, format } = evidence;
+	const blocked = { ...evidence, status: "blocked" } as const;
 	if (format === "MUSIC")
 		return { ...blocked, reason: "Music is not supported." };
 	if (
@@ -81,7 +81,7 @@ function resolveRow(
 	if (!externalId)
 		return { ...blocked, provider, reason: "Invalid mapped ID." };
 	const target = {
-		anilistId,
+		...evidence,
 		provider,
 		externalId,
 		origin: result.source,
@@ -98,40 +98,13 @@ function resolveRow(
 export async function resolveBulkRows(
 	sources: BulkSource[],
 ): Promise<BulkRow[]> {
-	if (!Array.isArray(sources)) throw new Error("Invalid bulk selection.");
-	const unique = new Map<AniListId, BulkSource>();
-	for (const source of sources) {
-		if (
-			!isAniListId(source?.anilistId) ||
-			!Number.isSafeInteger(source.anilistId) ||
-			typeof source.title !== "string" ||
-			parseAnimeFormat(source.format) !== source.format
-		) {
-			throw new Error("Invalid bulk source.");
-		}
-		const previous = unique.get(source.anilistId);
-		if (previous && previous.format !== source.format)
-			throw new Error("Conflicting formats for the same title.");
-		unique.set(source.anilistId, source);
-	}
-	if (unique.size === 0) return [];
-	const hidden = await getHiddenAnime();
+	const { sources: selected, hidden } = await getBulkSources(sources);
+	if (selected.length === 0) return [];
 	// Inspect only already-stored evidence, including known shared installments.
-	const ids = new Set(unique.keys());
+	const ids = new Set(selected.map((s) => s.anilistId));
 	for (const id of Object.keys(hidden).map(Number))
 		if (isAniListId(id)) ids.add(id);
-	// Cards often omit the format until hovered. Consult the shipped bundle,
-	// never a remote title search, before choosing a route.
-	const missing = [...unique.values()]
-		.filter((s) => s.format === null && !Object.hasOwn(hidden, s.anilistId))
-		.map((s) => s.anilistId);
-	const [identities, metadata] = await Promise.all([
-		getMappingIdentities([...ids]),
-		missing.length > 0 ? anilistMetadataStore.getMetadata(missing) : null,
-	]);
-	const formats = new Map(
-		metadata?.metadata.map((entry) => [entry.id, entry.format]),
-	);
+	const identities = await getMappingIdentities([...ids]);
 	const hiddenTargets = new Set<string>();
 	for (const { anilistId, provider, result } of identities) {
 		if (Object.hasOwn(hidden, anilistId) && result.kind === "mapped") {
@@ -139,22 +112,22 @@ export async function resolveBulkRows(
 		}
 	}
 	const byId = Map.groupBy(identities, (identity) => identity.anilistId);
-	return [...unique.values()].map((source) =>
-		Object.hasOwn(hidden, source.anilistId)
-			? {
-					anilistId: source.anilistId,
-					status: "blocked",
-					reason: "Hidden title.",
-				}
-			: resolveRow(
-					{
-						...source,
-						format: source.format ?? formats.get(source.anilistId) ?? null,
-					},
-					byId.get(source.anilistId) ?? [],
-					hiddenTargets,
-				),
-	);
+	return selected.map(({ anilistId, format, seasonYear }) => {
+		if (Object.hasOwn(hidden, anilistId)) {
+			return {
+				anilistId,
+				format: null,
+				seasonYear: null,
+				status: "blocked",
+				reason: "Hidden title.",
+			};
+		}
+		return resolveRow(
+			{ anilistId, format, seasonYear },
+			byId.get(anilistId) ?? [],
+			hiddenTargets,
+		);
+	});
 }
 
 export function bulkDefaults(
