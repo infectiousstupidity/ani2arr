@@ -13,7 +13,7 @@ Ani2arr is a WXT browser extension for AniList, AniChart, and MyAnimeList pages 
 - `boring-architecture` for boundary or data-flow changes.
 - `code-simplicity-review` for code, folder, architecture, and plan simplification.
 - `context7` for up to date dependency and API docs. Do not rely on your training data.
-- `small-code` for implementing or reviewing features, fixes, refactors, dependencies, or cleanup where over-engineering is a risk
+- `code-quality` for implementing or reviewing features, fixes, refactors, dependencies, or cleanup where over-engineering is a risk
 
 ## Working Method
 
