@@ -75,9 +75,8 @@ vi.mock("@/shared/hooks/use-theme", () => ({
 
 vi.mock("@/features/media-modal/hooks/use-media-modal-state", () => ({
 	useMediaModalState: vi.fn(() => ({
-		state: null,
+		launch: null,
 		open: modalOpen,
-		close: vi.fn(),
 	})),
 }));
 

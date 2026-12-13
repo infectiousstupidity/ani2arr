@@ -49,6 +49,7 @@ import { logError, normalizeError } from "@/shared/errors/error-utils";
 import {
 	bumpMappingsRevision,
 	bumpProviderLibraryRevision,
+	publishExtensionResetCompleted,
 	resetAllRevisions,
 } from "@/rpc/revision-signals";
 import { fetchProviderCandidates } from "./provider-candidate-search";
@@ -192,11 +193,16 @@ export const resolveSeerrAutomaticTarget = createSeerrAutoResolver({
 	getEffectiveTarget: ({ identity, mediaType, anilistId }) =>
 		mappingService.getSeerrMappingOutcome(identity, mediaType, anilistId),
 	getAutoResult: getSeerrAutoResult,
-	setAutoResult: async (...args) => {
-		const [, identity, , result, anilistId] = args;
+	setAutoResult: async (token, identity, mediaType, result, anilistId) => {
 		const isCurrent = captureResetGuard();
 		if (!isCurrent()) return false;
-		const stored = await setSeerrAutoResult(...args);
+		const stored = await setSeerrAutoResult(
+			token,
+			identity,
+			mediaType,
+			result,
+			anilistId,
+		);
 		if (!isCurrent()) return false;
 		if (stored && result.kind === "mapped") {
 			queueAutomaticMappingsRevision(identity, anilistId);
@@ -258,8 +264,8 @@ export const scheduleLibraryRefresh = (provider: Provider): void => {
 
 export const clearPersistentCaches = async (): Promise<void> => {
 	seerrClient.clearMediaCache();
+	// The bundled AniList index is shipped reference data, not a user cache.
 	await Promise.all([
-		anilistMetadataStore.clearLocalCache(),
 		clearUpstreamMappings(),
 		sonarrLibrary.clearSeriesSnapshotCache(),
 		radarrLibrary.clearMovieSnapshotCache(),
@@ -303,7 +309,16 @@ export function resetExtensionState(): Promise<boolean> {
 		await clearManualFacts();
 		await clearAutoResults();
 		await clearPersistentCaches();
-		return clearResetPermissions(previousOptions);
+		const permissionsCleared = await clearResetPermissions(previousOptions);
+		try {
+			await publishExtensionResetCompleted();
+		} catch (error) {
+			logError(
+				normalizeError(error),
+				"Ani2arrApi:publishExtensionResetCompleted",
+			);
+		}
+		return permissionsCleared;
 	})().finally(() => {
 		resetInFlight = null;
 	});

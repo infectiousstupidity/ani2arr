@@ -4,9 +4,7 @@
 import { createError } from "@/shared/errors/error-utils";
 import { ErrorCode } from "@/shared/errors/error.types";
 import {
-	extractPathLeaf,
-	extractRelativeFolder,
-	joinRootAndFolder,
+	resolveRadarrEditPath,
 	shouldMoveProviderFiles,
 } from "../provider-media-paths";
 import type { ProviderCredentials } from "../types";
@@ -122,12 +120,9 @@ async function resolveRadarrMovieUpdate(input: {
 	const monitored = form.monitored ?? baseMovie.monitored;
 	const minimumAvailability =
 		form.minimumAvailability ?? baseMovie.minimumAvailability;
-	const folderName =
-		baseMovie.folderName ??
-		extractRelativeFolder(baseMovie.path, baseMovie.rootFolderPath) ??
-		extractPathLeaf(baseMovie.path);
+	const nextPath = resolveRadarrEditPath(baseMovie, rootFolderPath);
 
-	if (!folderName) {
+	if (nextPath === null) {
 		throw createError(
 			ErrorCode.VALIDATION_ERROR,
 			"Missing Radarr movie folder for update.",
@@ -135,7 +130,6 @@ async function resolveRadarrMovieUpdate(input: {
 		);
 	}
 
-	const nextPath = joinRootAndFolder(rootFolderPath, folderName);
 	const moveFiles = shouldMoveProviderFiles(baseMovie.path, nextPath);
 
 	return {
@@ -176,9 +170,9 @@ function resolveRequiredRootFolderPath(input: {
 	value: string | undefined;
 	fallback: string | undefined;
 }): string {
-	const resolvedValue = input.value?.trim() || input.fallback?.trim() || "";
+	const resolvedValue = input.value?.trim() ? input.value : input.fallback;
 
-	if (!resolvedValue) {
+	if (!resolvedValue?.trim()) {
 		throw createError(
 			ErrorCode.VALIDATION_ERROR,
 			"Missing Radarr root folder for update.",

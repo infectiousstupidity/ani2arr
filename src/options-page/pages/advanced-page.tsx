@@ -10,14 +10,17 @@ import ConfirmDialog from "@/shared/ui/primitives/confirm-dialog";
 import { Switch } from "@/shared/ui/primitives/switch";
 import { cn } from "@/shared/utils/cn";
 import { SettingsRow, SettingsSection } from "../components/settings-section";
-import { useResetExtensionState } from "../hooks/use-reset-extension-state";
+import type { useResetExtensionState } from "../hooks/use-reset-extension-state";
 
-export const AdvancedPage = () => {
+export const AdvancedPage = ({
+	reset,
+}: {
+	reset: ReturnType<typeof useResetExtensionState>;
+}) => {
 	const { data: publicOptions } = usePublicOptions();
 	const saveOptions = useUpdatePublicOptions();
 	const [showResetDialog, setShowResetDialog] = useState(false);
-	const { resetExtensionState, isResetting, resetError, resetSuccess } =
-		useResetExtensionState();
+	const { resetExtensionState, isResetting, resetError, resetSuccess } = reset;
 	const debugLogging = publicOptions?.debugLogging ?? false;
 
 	const resetStatus =
@@ -53,6 +56,12 @@ export const AdvancedPage = () => {
 						the browser.
 					</p>
 					<ul className="mt-4 list-disc space-y-2 pl-5 text-xs leading-5">
+						<li>
+							For titles you hide in AniList search, ani2arr saves only the
+							AniList ID and a short title in this browser. Restore individual
+							titles in UI &amp; Actions or reset all settings to clear the
+							list.
+						</li>
 						<li>
 							Only the configured provider scheme and host are requested at
 							runtime.
@@ -125,9 +134,9 @@ export const AdvancedPage = () => {
 				<div className="flex flex-col gap-4 rounded-lg border border-error/20 bg-error/5 p-4 sm:flex-row sm:items-center sm:justify-between">
 					<div className="min-w-0">
 						<p className="mt-1 text-xs leading-relaxed text-text-secondary">
-							Clears local settings, mappings, and cached data, and attempts to
-							remove provider and cookie permissions. Provider libraries and
-							browser sign-ins are not affected.
+							Clears local settings, hidden anime, mappings, and cached data,
+							and attempts to remove provider and cookie permissions. Provider
+							libraries and browser sign-ins are not affected.
 						</p>
 						<div
 							role="status"
@@ -157,7 +166,7 @@ export const AdvancedPage = () => {
 				open={showResetDialog}
 				onOpenChange={setShowResetDialog}
 				title="Reset all settings?"
-				description="This clears local settings, mappings, and cached data, and attempts to remove provider and cookie permissions. Provider libraries and browser sign-ins are not affected."
+				description="This clears local settings, hidden anime, mappings, and cached data, and attempts to remove provider and cookie permissions. Provider libraries and browser sign-ins are not affected."
 				confirmText="Reset"
 				cancelText="Cancel"
 				onCancel={() => setShowResetDialog(false)}

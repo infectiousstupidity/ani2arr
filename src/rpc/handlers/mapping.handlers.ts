@@ -69,41 +69,30 @@ type ProviderMetaSource = {
 	status?: string | null | undefined;
 } & ProviderRouteSlugSource;
 
-async function loadSonarrLibrary(): Promise<SonarrSeriesSnapshot[]> {
+async function loadSonarrLibrary(): Promise<SonarrSeriesSnapshot[] | null> {
 	const credentials = await getProviderConfig("sonarr");
 	if (!credentials) {
-		return [];
+		return null;
 	}
 
-	return sonarrLibrary.getSeriesSnapshots(credentials).catch(() => []);
+	return sonarrLibrary.getSeriesSnapshots(credentials).catch(() => null);
 }
 
-async function loadRadarrLibrary(): Promise<RadarrMovieSnapshot[]> {
+async function loadRadarrLibrary(): Promise<RadarrMovieSnapshot[] | null> {
 	const credentials = await getProviderConfig("radarr");
 	if (!credentials) {
-		return [];
+		return null;
 	}
 
-	return radarrLibrary.getMovieSnapshots(credentials).catch(() => []);
+	return radarrLibrary.getMovieSnapshots(credentials).catch(() => null);
 }
 
-function sonarrMeta(
+function providerMetaFor(
+	provider: Provider,
 	item: ProviderMetaSource | null,
 ): MappingListProviderMeta | undefined {
 	if (!item) return undefined;
-	const providerRouteSlug = getProviderRouteSlug("sonarr", item);
-	return {
-		title: item.title,
-		...(typeof item.status === "string" ? { statusLabel: item.status } : {}),
-		...(providerRouteSlug ? { providerRouteSlug } : {}),
-	};
-}
-
-function radarrMeta(
-	item: ProviderMetaSource | null,
-): MappingListProviderMeta | undefined {
-	if (!item) return undefined;
-	const providerRouteSlug = getProviderRouteSlug("radarr", item);
+	const providerRouteSlug = getProviderRouteSlug(provider, item);
 	return {
 		title: item.title,
 		...(typeof item.status === "string" ? { statusLabel: item.status } : {}),
@@ -120,7 +109,7 @@ function mappedRowStatus(isInLibrary: boolean | null): MappingListRowStatus {
 function rowStatus(
 	result: MappingResult,
 	isInLibrary: boolean | null,
-	existingTargetCount = 0,
+	existingTargetCount: number | null = 0,
 ): MappingListRowStatus {
 	switch (result.kind) {
 		case "mapped": {
@@ -130,6 +119,7 @@ function rowStatus(
 			return "suppressed";
 		}
 		case "ambiguous": {
+			if (existingTargetCount === null) return "unknown";
 			return existingTargetCount === 1 ? "in-library" : "needs-review";
 		}
 		case "unmapped": {
@@ -159,10 +149,10 @@ function composeRow(
 	isInLibrary: boolean | null,
 	aliasesByAniListId: ReadonlyMap<AniListId, SourceIdentity[]>,
 	options?: {
-		existingTargetCount?: number;
+		existingTargetCount?: number | null;
 		providerMeta?: MappingListProviderMeta;
 	},
-): MappingListRow | null {
+): MappingListRow {
 	const providerMeta = options?.providerMeta;
 	const aliases = aliasesByAniListId.get(record.anilistId);
 
@@ -186,21 +176,15 @@ function composeMappedGroup(
 	records: readonly EffectiveMappingRecord[],
 	options: {
 		aliasesByAniListId: ReadonlyMap<AniListId, SourceIdentity[]>;
-		isInLibrary: boolean;
+		isInLibrary: boolean | null;
 		providerMeta?: MappingListProviderMeta;
 	},
 ): MappingListGroup {
-	const rows = records.toSorted(compareEffectiveRecords).flatMap((record) => {
-		const row = composeRow(
-			record,
-			options.isInLibrary,
-			options.aliasesByAniListId,
-			{
-				...(options.providerMeta ? { providerMeta: options.providerMeta } : {}),
-			},
-		);
-		return row === null ? [] : [row];
-	});
+	const rows = records.toSorted(compareEffectiveRecords).map((record) =>
+		composeRow(record, options.isInLibrary, options.aliasesByAniListId, {
+			...(options.providerMeta ? { providerMeta: options.providerMeta } : {}),
+		}),
+	);
 
 	return {
 		key: `${provider}:${providerId}`,
@@ -214,27 +198,34 @@ function composeMappedGroup(
 
 function composeAmbiguousGroup(
 	record: EffectiveMappingRecord,
-	providerId: ProviderExternalId | null,
-	options: {
-		existingTargetCount: number;
-		aliasesByAniListId: ReadonlyMap<AniListId, SourceIdentity[]>;
-		providerMeta?: MappingListProviderMeta;
-	},
-): MappingListGroup | null {
-	const isInLibrary = options.existingTargetCount > 0;
-	const row = composeRow(record, isInLibrary, options.aliasesByAniListId, {
-		existingTargetCount: options.existingTargetCount,
-		...(options.providerMeta ? { providerMeta: options.providerMeta } : {}),
+	provider: Provider,
+	existingTargets:
+		| readonly {
+				providerId: ProviderExternalId;
+				libraryItem: ProviderMetaSource;
+		  }[]
+		| null,
+	aliasesByAniListId: ReadonlyMap<AniListId, SourceIdentity[]>,
+): MappingListGroup {
+	const existingTargetCount = existingTargets?.length ?? null;
+	const isInLibrary =
+		existingTargetCount === null ? null : existingTargetCount > 0;
+	const activeTarget = existingTargetCount === 1 ? existingTargets?.[0] : null;
+	const providerMeta = activeTarget
+		? providerMetaFor(provider, activeTarget.libraryItem)
+		: undefined;
+	const row = composeRow(record, isInLibrary, aliasesByAniListId, {
+		existingTargetCount,
+		...(providerMeta ? { providerMeta } : {}),
 	});
-	if (row === null) return null;
 
 	return {
 		key: `${record.provider}:ambiguous:anilist:${record.anilistId}`,
 		provider: record.provider,
-		providerId,
+		providerId: activeTarget?.providerId ?? null,
 		rows: [row],
 		isInLibrary,
-		...(options.providerMeta ? { providerMeta: options.providerMeta } : {}),
+		...(providerMeta ? { providerMeta } : {}),
 	};
 }
 
@@ -247,7 +238,6 @@ function composeStandaloneGroup(
 	}
 
 	const row = composeRow(record, false, aliasesByAniListId);
-	if (row === null) return null;
 
 	return {
 		key: `${record.provider}:${record.result.kind}:anilist:${record.anilistId}`,
@@ -260,11 +250,11 @@ function composeStandaloneGroup(
 
 function buildSonarrGroups(
 	records: readonly EffectiveMappingRecord[],
-	library: readonly SonarrSeriesSnapshot[],
+	library: readonly SonarrSeriesSnapshot[] | null,
 	aliasesByAniListId: ReadonlyMap<AniListId, SourceIdentity[]>,
 ): MappingListGroup[] {
 	const libraryByTvdbId = new Map(
-		library.map((series) => [Number(series.tvdbId), series] as const),
+		library?.map((series) => [Number(series.tvdbId), series] as const),
 	);
 	const groups = [...groupMappedRecords(records)].flatMap(
 		([rawProviderId, mappedRecords]) => {
@@ -272,11 +262,11 @@ function buildSonarrGroups(
 			if (providerId === null) return [];
 
 			const libraryItem = libraryByTvdbId.get(providerId) ?? null;
-			const providerMeta = sonarrMeta(libraryItem);
+			const providerMeta = providerMetaFor("sonarr", libraryItem);
 			return [
 				composeMappedGroup("sonarr", providerId, mappedRecords, {
 					aliasesByAniListId,
-					isInLibrary: libraryItem !== null,
+					isInLibrary: library === null ? null : libraryItem !== null,
 					...(providerMeta ? { providerMeta } : {}),
 				}),
 			];
@@ -285,26 +275,26 @@ function buildSonarrGroups(
 
 	for (const record of records) {
 		if (record.result.kind === "ambiguous") {
-			const existingTargets = record.result.targets.flatMap((target) => {
-				if (target.provider !== "sonarr") return [];
-				const providerId = parseTvdbIdOrNull(target.providerId);
-				if (providerId === null) return [];
-				const libraryItem = libraryByTvdbId.get(providerId);
-				return libraryItem === undefined ? [] : [{ providerId, libraryItem }];
-			});
-			const activeTarget =
-				existingTargets.length === 1 ? (existingTargets[0] ?? null) : null;
-			const providerMeta = sonarrMeta(activeTarget?.libraryItem ?? null);
-			const group = composeAmbiguousGroup(
-				record,
-				activeTarget?.providerId ?? null,
-				{
-					existingTargetCount: existingTargets.length,
+			const existingTargets =
+				library === null
+					? null
+					: record.result.targets.flatMap((target) => {
+							if (target.provider !== "sonarr") return [];
+							const providerId = parseTvdbIdOrNull(target.providerId);
+							if (providerId === null) return [];
+							const libraryItem = libraryByTvdbId.get(providerId);
+							return libraryItem === undefined
+								? []
+								: [{ providerId, libraryItem }];
+						});
+			groups.push(
+				composeAmbiguousGroup(
+					record,
+					"sonarr",
+					existingTargets,
 					aliasesByAniListId,
-					...(providerMeta ? { providerMeta } : {}),
-				},
+				),
 			);
-			if (group) groups.push(group);
 			continue;
 		}
 
@@ -317,11 +307,11 @@ function buildSonarrGroups(
 
 function buildRadarrGroups(
 	records: readonly EffectiveMappingRecord[],
-	library: readonly RadarrMovieSnapshot[],
+	library: readonly RadarrMovieSnapshot[] | null,
 	aliasesByAniListId: ReadonlyMap<AniListId, SourceIdentity[]>,
 ): MappingListGroup[] {
 	const libraryByTmdbId = new Map(
-		library.map((movie) => [Number(movie.tmdbId), movie] as const),
+		library?.map((movie) => [Number(movie.tmdbId), movie] as const),
 	);
 	const groups = [...groupMappedRecords(records)].flatMap(
 		([rawProviderId, mappedRecords]) => {
@@ -329,11 +319,11 @@ function buildRadarrGroups(
 			if (providerId === null) return [];
 
 			const libraryItem = libraryByTmdbId.get(providerId) ?? null;
-			const providerMeta = radarrMeta(libraryItem);
+			const providerMeta = providerMetaFor("radarr", libraryItem);
 			return [
 				composeMappedGroup("radarr", providerId, mappedRecords, {
 					aliasesByAniListId,
-					isInLibrary: libraryItem !== null,
+					isInLibrary: library === null ? null : libraryItem !== null,
 					...(providerMeta ? { providerMeta } : {}),
 				}),
 			];
@@ -342,26 +332,26 @@ function buildRadarrGroups(
 
 	for (const record of records) {
 		if (record.result.kind === "ambiguous") {
-			const existingTargets = record.result.targets.flatMap((target) => {
-				if (target.provider !== "radarr") return [];
-				const providerId = parseTmdbIdOrNull(target.providerId);
-				if (providerId === null) return [];
-				const libraryItem = libraryByTmdbId.get(providerId);
-				return libraryItem === undefined ? [] : [{ providerId, libraryItem }];
-			});
-			const activeTarget =
-				existingTargets.length === 1 ? (existingTargets[0] ?? null) : null;
-			const providerMeta = radarrMeta(activeTarget?.libraryItem ?? null);
-			const group = composeAmbiguousGroup(
-				record,
-				activeTarget?.providerId ?? null,
-				{
-					existingTargetCount: existingTargets.length,
+			const existingTargets =
+				library === null
+					? null
+					: record.result.targets.flatMap((target) => {
+							if (target.provider !== "radarr") return [];
+							const providerId = parseTmdbIdOrNull(target.providerId);
+							if (providerId === null) return [];
+							const libraryItem = libraryByTmdbId.get(providerId);
+							return libraryItem === undefined
+								? []
+								: [{ providerId, libraryItem }];
+						});
+			groups.push(
+				composeAmbiguousGroup(
+					record,
+					"radarr",
+					existingTargets,
 					aliasesByAniListId,
-					...(providerMeta ? { providerMeta } : {}),
-				},
+				),
 			);
-			if (group) groups.push(group);
 			continue;
 		}
 

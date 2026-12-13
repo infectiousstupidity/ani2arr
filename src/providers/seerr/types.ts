@@ -53,6 +53,7 @@ export type SeerrMediaStatus =
 	| "not-requested"
 	| "pending"
 	| "processing"
+	| "failed"
 	| "partial"
 	| "available"
 	| "deleted-or-blocked"
@@ -103,11 +104,6 @@ export interface SeerrPublicSettings {
 
 export interface SeerrMediaRequest {
 	id: number;
-	status: number;
-	media?: {
-		id?: number;
-		tmdbId?: number;
-		tvdbId?: number | null;
-		status?: number;
-	} | null;
+	status: 1 | 2;
+	seasons?: number[];
 }

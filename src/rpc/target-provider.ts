@@ -1,4 +1,4 @@
-/** Provider selection shared by supported content surfaces. */
+/** Route a source and its mapping evidence for content actions and bulk review. */
 
 import type { AniListId } from "@/anilist/types";
 import type { AnimeFormat } from "@/shared/types/anime-format";

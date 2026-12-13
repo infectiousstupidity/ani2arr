@@ -10,6 +10,7 @@ import {
 import {
 	getProviderConfig,
 	getSeerrConfig,
+	requireProviderCredentials,
 } from "@/background/provider-config";
 import { buildProviderOpenUrl } from "@/providers/provider-links";
 import { getSeerrXsrfToken } from "@/providers/seerr/csrf-token";
@@ -80,15 +81,21 @@ export const providerHandlers = {
 		);
 	},
 
-	testSonarrConnection: ({ credentials }: ProviderConnectionTestInput) =>
-		sonarrClient.testConnection(
-			normalizeInputCredentials("sonarr", credentials),
-		),
+	async testSonarrConnection(input?: ProviderConnectionTestInput) {
+		return sonarrClient.testConnection(
+			input
+				? normalizeInputCredentials("sonarr", input.credentials)
+				: await requireProviderCredentials("sonarr"),
+		);
+	},
 
-	testRadarrConnection: ({ credentials }: ProviderConnectionTestInput) =>
-		radarrClient.testConnection(
-			normalizeInputCredentials("radarr", credentials),
-		),
+	async testRadarrConnection(input?: ProviderConnectionTestInput) {
+		return radarrClient.testConnection(
+			input
+				? normalizeInputCredentials("radarr", input.credentials)
+				: await requireProviderCredentials("radarr"),
+		);
+	},
 
 	checkSeerrSession({ url }: CheckSeerrSessionInput) {
 		const normalizedUrl = normalizeSeerrUrlInput(url);

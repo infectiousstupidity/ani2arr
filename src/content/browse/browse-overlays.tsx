@@ -14,8 +14,13 @@ import { usePublicOptions } from "@/queries/options";
 import { useA2aBroadcasts } from "@/queries/use-a2a-broadcasts";
 import { useTheme } from "@/shared/hooks/use-theme";
 import type { MappingIdentity } from "@/rpc/types";
+import { providerOverlaysEnabled } from "./browse-card-provider";
 import { BrowseCardOverlay } from "./browse-card-overlay";
-import { useBrowseCardTargets } from "./use-browse-card-targets";
+import type { PublicOptions } from "@/settings/types";
+import {
+	useBrowseCardTargets,
+	type BrowseCardTarget,
+} from "./use-browse-card-targets";
 import type { BrowseAdapter } from "./types";
 
 export interface BrowseOverlaysProps {
@@ -45,17 +50,35 @@ export function BrowseOverlays({
 	adapter,
 	portalContainer,
 }: BrowseOverlaysProps): React.ReactElement {
+	const { data: publicOptions } = usePublicOptions();
+	const targets = useBrowseCardTargets(
+		adapter,
+		providerOverlaysEnabled(publicOptions),
+	);
+	return (
+		<ProviderOverlays
+			adapter={adapter}
+			portalContainer={portalContainer}
+			publicOptions={publicOptions}
+			targets={targets}
+		/>
+	);
+}
+
+export function ProviderOverlays({
+	adapter,
+	portalContainer,
+	targets,
+	publicOptions,
+}: BrowseOverlaysProps & {
+	targets: readonly BrowseCardTarget[];
+	publicOptions: PublicOptions | undefined;
+}) {
 	const hostRef = useRef<HTMLDivElement>(null);
 	const mediaModal = useMediaModalState();
 	useTheme(hostRef);
 	useA2aBroadcasts();
-
-	const { data: publicOptions } = usePublicOptions();
-	const overlaysEnabled =
-		(publicOptions?.ui.browseCards.sonarr.enabled ?? true) ||
-		(publicOptions?.ui.browseCards.radarr.enabled ?? true) ||
-		(publicOptions?.ui.browseCards.seerr.enabled ?? true);
-	const targets = useBrowseCardTargets(adapter, overlaysEnabled);
+	const overlaysEnabled = providerOverlaysEnabled(publicOptions);
 	const sourcesMissingAniListIds = useMemo(
 		() =>
 			targets.flatMap((target) =>
@@ -127,39 +150,44 @@ export function BrowseOverlays({
 	return (
 		<>
 			<div ref={hostRef} />
-			{resolvedTargets.map((target) =>
-				createPortal(
+			{resolvedTargets.map((target) => {
+				const { anilistId, source } = target.parsed;
+				const routePending =
+					anilistId === undefined
+						? sourceAniListIds.pendingSources[sourceIdentityKey(source)] ===
+							true
+						: mappingIdentities.pendingIds.has(anilistId);
+				// Pending MAL identities have no safe provider actions, including setup.
+				if (source.source === "mal" && routePending) return null;
+
+				return createPortal(
 					<BrowseCardOverlay
 						parsed={target.parsed}
 						adapter={adapter}
 						publicOptions={publicOptions}
 						mappedIdentities={
-							target.parsed.anilistId === undefined
+							anilistId === undefined
 								? []
-								: (mappedIdentitiesById.get(target.parsed.anilistId) ?? [])
+								: (mappedIdentitiesById.get(anilistId) ?? [])
 						}
-
 						metadata={
-							target.parsed.anilistId === undefined
+							anilistId === undefined
 								? null
-								: (metadataById.get(target.parsed.anilistId) ?? null)
+								: (metadataById.get(anilistId) ?? null)
 						}
-						routePending={
-							target.parsed.anilistId !== undefined &&
-							mappingIdentities.pendingIds.has(target.parsed.anilistId)
-						}
+						routePending={routePending}
 						onOpenMediaModal={mediaModal.open}
 						tooltipContainer={null}
 					/>,
 					target.container,
 					target.key,
-				),
-			)}
-			{mediaModal.state ? (
+				);
+			})}
+			{mediaModal.launch ? (
 				<MediaModal
-					key={`modal-${sourceIdentityKey(mediaModal.state.source)}`}
-					state={mediaModal.state}
-					onClose={mediaModal.close}
+					key={mediaModal.launch.key}
+					state={mediaModal.launch.state}
+					onClose={mediaModal.launch.close}
 					container={portalContainer}
 				/>
 			) : null}

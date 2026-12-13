@@ -16,7 +16,7 @@ import { RadarrAddOptionsFields } from "./radarr-add-options-fields";
 import { RadarrEditOptionsFields } from "./radarr-edit-options-fields";
 import {
 	buildAddPathPreview,
-	buildEditPathPreview,
+	buildRadarrEditPathPreview,
 } from "../setup/provider-path-preview";
 import {
 	isRadarrSetupDraftDirty,
@@ -105,7 +105,7 @@ function getPathPreview(input: {
 
 	const selectedRootFolderPath = currentDraft.rootFolderPath ?? null;
 	if (target.mode === "edit") {
-		return buildEditPathPreview({
+		return buildRadarrEditPathPreview({
 			selectedRootFolderPath,
 			existingMedia: target.movie,
 		});

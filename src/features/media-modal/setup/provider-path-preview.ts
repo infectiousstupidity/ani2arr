@@ -6,8 +6,12 @@ import {
 	extractPathLeaf,
 	extractRelativeFolder,
 	joinRootAndFolder,
+	resolveRadarrEditPath,
 	shouldMoveProviderFiles,
 } from "@/providers/provider-media-paths";
+
+const nonBlankPath = (path?: string | null): string | null =>
+	path?.trim() ? path : null;
 
 type EditPreviewSource = {
 	path?: string | null;
@@ -46,15 +50,15 @@ export function buildEditPathPreview(input: {
 	selectedRootFolderPath?: string | null;
 	existingMedia: EditPreviewSource;
 }): ProviderRootFolderPathPreview {
-	const currentPath = trimToNull(input.existingMedia.path);
+	const currentPath = nonBlankPath(input.existingMedia.path);
 	const folderName =
 		extractRelativeFolder(
 			input.existingMedia.path,
 			input.existingMedia.rootFolderPath,
 		) ?? extractPathLeaf(input.existingMedia.path);
 	const selectedRootFolderPath =
-		trimToNull(input.selectedRootFolderPath) ??
-		trimToNull(input.existingMedia.rootFolderPath);
+		nonBlankPath(input.selectedRootFolderPath) ??
+		nonBlankPath(input.existingMedia.rootFolderPath);
 	const selectedPreviewPath =
 		selectedRootFolderPath && folderName
 			? joinRootAndFolder(selectedRootFolderPath, folderName)
@@ -69,5 +73,28 @@ export function buildEditPathPreview(input: {
 		getRootFolderDisplayPath: folderName
 			? (rootFolderPath) => joinRootAndFolder(rootFolderPath, folderName)
 			: undefined,
+	};
+}
+
+export function buildRadarrEditPathPreview(input: {
+	selectedRootFolderPath?: string | null;
+	existingMedia: EditPreviewSource;
+}): ProviderRootFolderPathPreview {
+	const { existingMedia } = input;
+	const currentPath = existingMedia.path ?? null;
+	const selectedRootFolderPath =
+		nonBlankPath(input.selectedRootFolderPath) ??
+		nonBlankPath(existingMedia.rootFolderPath);
+	const selectedPreviewPath = selectedRootFolderPath
+		? resolveRadarrEditPath(existingMedia, selectedRootFolderPath)
+		: null;
+
+	return {
+		mode: "edit",
+		currentPath,
+		selectedPreviewPath,
+		willMove: shouldMoveProviderFiles(currentPath, selectedPreviewPath),
+		getRootFolderDisplayPath: (rootFolderPath) =>
+			resolveRadarrEditPath(existingMedia, rootFolderPath) ?? rootFolderPath,
 	};
 }

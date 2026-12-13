@@ -106,6 +106,11 @@ type PrecomputedVariant = {
 	rareTokens: Set<string>;
 };
 
+type PrecomputedQueryVariant = Pick<
+	PrecomputedVariant,
+	"norm" | "tokens" | "compact"
+>;
+
 type PrecomputedCandidate = {
 	candidate: TitleCandidate;
 	variants: PrecomputedVariant[];
@@ -134,7 +139,6 @@ type TitleVariantPairEvidence = {
 
 type ScoredCandidate = {
 	candidate: TitleCandidate;
-	matchedTitle: string;
 	score: number;
 };
 
@@ -799,27 +803,20 @@ function scoreTitleVariantPair(params: {
 
 function scoreCandidate(input: {
 	provider: Provider;
-	term: TitleSearchTerm;
+	precomputedQueryVariants: PrecomputedQueryVariant[];
 	targetYear: number | undefined;
 	precomputedCandidate: PrecomputedCandidate;
 	candidateCount: number;
 }): ScoredCandidate {
-	const { provider, term, targetYear, precomputedCandidate, candidateCount } =
-		input;
+	const {
+		provider,
+		precomputedQueryVariants,
+		targetYear,
+		precomputedCandidate,
+		candidateCount,
+	} = input;
 	const { candidate, variants: candidateVariants } = precomputedCandidate;
 	const profile = getTitleMatchProfile(provider);
-	const queryVariants = makeQueryTitleVariants(provider, term.display);
-
-	const precomputedQueryVariants = [];
-	for (const queryVariant of queryVariants) {
-		const queryNorm = normTitle(queryVariant.value);
-		if (!queryNorm) continue;
-		precomputedQueryVariants.push({
-			norm: queryNorm,
-			tokens: tokenize(queryNorm),
-			compact: compactTitleKey(queryVariant.value),
-		});
-	}
 
 	let best: TitleVariantPairEvidence = {
 		score: 0,
@@ -859,7 +856,6 @@ function scoreCandidate(input: {
 
 	return {
 		candidate,
-		matchedTitle: term.display,
 		score: clampScore(score),
 	};
 }
@@ -898,6 +894,19 @@ function findTitleMatchForTermInternal(
 	targetYear: number | undefined,
 	precomputedCandidates: PrecomputedCandidate[],
 ): TitleMatch | null {
+	if (precomputedCandidates.length === 0) return null;
+
+	const precomputedQueryVariants: PrecomputedQueryVariant[] = [];
+	for (const queryVariant of makeQueryTitleVariants(provider, term.display)) {
+		const queryNorm = normTitle(queryVariant.value);
+		if (!queryNorm) continue;
+		precomputedQueryVariants.push({
+			norm: queryNorm,
+			tokens: tokenize(queryNorm),
+			compact: compactTitleKey(queryVariant.value),
+		});
+	}
+
 	const yearRank = (year: number | undefined) => {
 		if (targetYear === undefined || year === undefined) return 0;
 		const distance = Math.abs(targetYear - year);
@@ -908,7 +917,7 @@ function findTitleMatchForTermInternal(
 		.map((pc) =>
 			scoreCandidate({
 				provider,
-				term,
+				precomputedQueryVariants,
 				targetYear,
 				precomputedCandidate: pc,
 				candidateCount: precomputedCandidates.length,
@@ -925,7 +934,7 @@ function findTitleMatchForTermInternal(
 
 	return {
 		providerId: winner.candidate.providerId,
-		matchedTitle: winner.matchedTitle,
+		matchedTitle: term.display,
 	};
 }
 

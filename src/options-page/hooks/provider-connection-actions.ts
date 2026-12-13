@@ -1,9 +1,7 @@
 /** Arr provider connection actions for the options page. */
 
 import { useCallback, useState } from "react";
-import { useQueryClient } from "@tanstack/react-query";
 import type { Provider, ProviderCredentials } from "@/providers/types";
-import { queryKeys } from "@/queries/query-keys";
 import { useSaveProviderConnection } from "@/queries/options";
 import { getAni2arrApi, type Ani2arrApi } from "@/rpc";
 import { getUserErrorMessage } from "@/shared/errors/error-utils";
@@ -32,7 +30,6 @@ function useProviderConnectionActions({
 	label,
 	fetchFormResources,
 }: ProviderConnectionActionsOptions) {
-	const queryClient = useQueryClient();
 	const saveProviderConnection = useSaveProviderConnection();
 
 	const [isConnecting, setIsConnecting] = useState(false);
@@ -60,16 +57,11 @@ function useProviderConnectionActions({
 				}
 
 				const api = getAni2arrApi();
-				const formResources = await fetchFormResources(api, normalized);
+				await fetchFormResources(api, normalized);
 				await saveProviderConnection.mutateAsync({
 					provider,
 					credentials: normalized,
 				});
-
-				queryClient.setQueryData(
-					queryKeys.providerFormResources(provider),
-					formResources,
-				);
 
 				return true;
 			} catch (error_) {
@@ -79,7 +71,7 @@ function useProviderConnectionActions({
 				setIsConnecting(false);
 			}
 		},
-		[fetchFormResources, label, provider, queryClient, saveProviderConnection],
+		[fetchFormResources, label, provider, saveProviderConnection],
 	);
 
 	const disconnect = useCallback(async () => {

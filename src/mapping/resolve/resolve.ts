@@ -11,7 +11,7 @@ import {
 import type { MyAnimeListId } from "@/myanimelist/types";
 import type { Provider } from "@/providers/types";
 import { setAutoResult, type AutomaticWriteToken } from "../auto.store";
-import { type SourceIdentity, storageIdentity } from "../source-identity";
+import type { SourceIdentity } from "../source-identity";
 import {
 	type ProviderCandidateSearch,
 	searchCandidate,
@@ -74,7 +74,7 @@ async function searchInitialMetadata(input: {
 		malId: MyAnimeListId,
 	) => Promise<AniListMediaHint | null>;
 	search: (media: SearchMedia) => Promise<TitleMatch | null>;
-}): Promise<TitleMatch | null> {
+}): Promise<TitleMatch | null | "metadata-unavailable"> {
 	const hintMatch = input.hintMedia
 		? await input.search(input.hintMedia)
 		: null;
@@ -86,8 +86,7 @@ async function searchInitialMetadata(input: {
 		const media = searchMediaFromHint({ metadata });
 		return media ? input.search(media) : null;
 	} catch {
-		// DOM metadata remains usable, and a linked AniList fallback may still work.
-		return null;
+		return "metadata-unavailable";
 	}
 }
 
@@ -112,17 +111,13 @@ export function createAutomaticResolver(dependencies: {
 				searchedTitleKeys,
 			});
 
-		const hintMedia = searchMediaFromHint({
-			...(request.title === undefined ? {} : { title: request.title }),
-			...(request.metadata === undefined ? {} : { metadata: request.metadata }),
-		});
-
-		let match = await searchInitialMetadata({
-			hintMedia,
+		const initialMatch = await searchInitialMetadata({
+			hintMedia: searchMediaFromHint(request),
 			identity,
 			loadMyAnimeListMetadata: dependencies.loadMyAnimeListMetadata,
 			search,
 		});
+		let match = initialMatch === "metadata-unavailable" ? null : initialMatch;
 		let canonicalMedia: AniListMedia | null = null;
 
 		if (!match && anilistId !== null) {
@@ -175,6 +170,8 @@ export function createAutomaticResolver(dependencies: {
 			}
 		}
 
+		if (!match && initialMatch === "metadata-unavailable") return false;
+
 		const result: Parameters<typeof setAutoResult>[3] = match
 			? {
 					kind: "mapped",
@@ -186,9 +183,9 @@ export function createAutomaticResolver(dependencies: {
 		return setAutoResult(
 			writeToken,
 			provider,
-			storageIdentity(identity, anilistId ?? undefined),
+			identity,
 			result,
-			undefined,
+			anilistId ?? undefined,
 			rejectedProviderIds,
 		);
 	};

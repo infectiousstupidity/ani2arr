@@ -46,12 +46,10 @@ type SeerrAutoResolverDependencies = {
 	): Promise<SeerrAutoResult | null>;
 	setAutoResult(
 		token: AutomaticWriteToken,
-		...args: [
-			identity: SourceIdentity,
-			mediaType: SeerrMediaType,
-			result: SeerrAutoResult,
-			anilistId?: AniListId,
-		]
+		identity: SourceIdentity,
+		mediaType: SeerrMediaType,
+		result: SeerrAutoResult,
+		anilistId?: AniListId,
 	): Promise<boolean>;
 	loadAniListMedia(anilistId: AniListId): Promise<AniListMedia>;
 	loadMyAnimeListMetadata(

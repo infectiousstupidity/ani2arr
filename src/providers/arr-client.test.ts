@@ -1,6 +1,7 @@
 /** Provider-specific endpoint and response contracts for Arr clients. */
 
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { ErrorCode } from "@/shared/errors/error.types";
 import { RadarrClient } from "./radarr/client";
 import type { RadarrAddMoviePayload, RadarrMovie } from "./radarr/types";
 import type {
@@ -211,6 +212,44 @@ describe("Arr clients", () => {
 			movie,
 		);
 	});
+
+	it.each([
+		{
+			provider: "Sonarr",
+			find: () =>
+				createSonarrClient().findSeriesByTvdbId(series.tvdbId, credentials),
+			match: series,
+			unrelated: { ...series, tvdbId: parseTvdbId(999) },
+			path: "series?tvdbId=123",
+		},
+		{
+			provider: "Radarr",
+			find: () =>
+				createRadarrClient().findMovieByTmdbId(movie.tmdbId, credentials),
+			match: movie,
+			unrelated: { ...movie, tmdbId: parseTmdbId(999) },
+			path: "movie?tmdbId=456",
+		},
+	])(
+		"requires an exact external ID in $provider library lookups",
+		async ({ find, match, unrelated, path }) => {
+			const fetchMock = stubFetch(
+				json([unrelated, match]),
+				json([unrelated]),
+				json([]),
+			);
+
+			await expect(find()).resolves.toEqual(match);
+			await expect(find()).rejects.toMatchObject({ code: ErrorCode.API_ERROR });
+			await expect(find()).resolves.toBeNull();
+			const url = `https://arr.example/api/v3/${path}`;
+			expect(fetchMock.mock.calls.map(([request]) => request)).toEqual([
+				url,
+				url,
+				url,
+			]);
+		},
+	);
 
 	it("rejects malformed required Radarr resource fields", async () => {
 		stubFetch(

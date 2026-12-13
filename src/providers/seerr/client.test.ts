@@ -19,6 +19,21 @@ const sessionConnection: SeerrConnection = {
 	},
 };
 const movieRequest = { mediaType: "movie" as const, mediaId: parseTmdbId(123) };
+const createdMovie = {
+	id: 10,
+	status: 1,
+	type: "movie",
+	media: { mediaType: "movie", tmdbId: 123 },
+	is4k: false,
+	requestedBy: { id: 1 },
+};
+const createdTv = {
+	...createdMovie,
+	type: "tv",
+	media: { mediaType: "tv", tmdbId: 123 },
+	status: 2,
+	seasons: [{ seasonNumber: 3, status: 2 }],
+};
 const fetchMock = vi.fn<typeof fetch>();
 
 function createClient(
@@ -121,14 +136,26 @@ describe("SeerrClient", () => {
 		expect(fetchMock).toHaveBeenCalledTimes(1);
 	});
 
+	it("aborts a reviewed request if its final guard fails while preparing the POST", async () => {
+		fetchMock.mockResolvedValueOnce(createAccountResponse());
+		const token = vi.fn(async () => null);
+		const client = createClient(true, token);
+		await expect(
+			client.requestMedia(movieRequest, sessionConnection, async () => {
+				expect(token).toHaveBeenCalledOnce();
+				throw new Error("Review changed");
+			}),
+		).rejects.toThrow("Review changed");
+		expect(fetchMock).toHaveBeenCalledTimes(1);
+	});
 	it("preflights session identity before creating a request", async () => {
 		fetchMock
 			.mockResolvedValueOnce(createAccountResponse())
-			.mockResolvedValueOnce(Response.json({ id: 10, status: 1 }));
+			.mockResolvedValueOnce(Response.json(createdMovie, { status: 201 }));
 
 		await expect(
 			createClient().requestMedia(movieRequest, sessionConnection),
-		).resolves.toEqual({ id: 10, status: 1 });
+		).resolves.toEqual(createdMovie);
 
 		expect(fetchMock).toHaveBeenCalledTimes(2);
 		expect(fetchMock.mock.calls[0]?.[0]).toBe(
@@ -150,7 +177,7 @@ describe("SeerrClient", () => {
 	it("adds the optional XSRF token only to session state changes", async () => {
 		fetchMock
 			.mockResolvedValueOnce(createAccountResponse())
-			.mockResolvedValueOnce(Response.json({ id: 10, status: 1 }));
+			.mockResolvedValueOnce(Response.json(createdMovie, { status: 201 }));
 		const getCsrfToken = vi.fn(async () => "xsrf-secret");
 
 		await createClient(true, getCsrfToken).requestMedia(
@@ -172,7 +199,9 @@ describe("SeerrClient", () => {
 	});
 
 	it("does not add an identity preflight to API-key requests", async () => {
-		fetchMock.mockResolvedValueOnce(Response.json({ id: 10, status: 1 }));
+		fetchMock.mockResolvedValueOnce(
+			Response.json(createdMovie, { status: 201 }),
+		);
 		const getCsrfToken = vi.fn(async () => "xsrf-secret");
 
 		await createClient(true, getCsrfToken).requestMedia(
@@ -185,6 +214,138 @@ describe("SeerrClient", () => {
 		expect(fetchMock.mock.calls[0]?.[0]).toBe(
 			"https://seerr.example/api/v1/request",
 		);
+	});
+
+	it.each([
+		{ id: 0 },
+		{ id: 1.5 },
+		{ media: null },
+		{ media: { mediaType: "movie", tmdbId: 321 } },
+		{ media: { mediaType: "tv", tmdbId: 123 } },
+		{ type: "tv" },
+		{ requestedBy: { id: 2 } },
+		{ is4k: true },
+		{ is4k: undefined },
+		{ status: 4 },
+	])("does not confirm a mismatched 201: %j", async (fields) => {
+		fetchMock.mockResolvedValueOnce(
+			Response.json({ ...createdMovie, ...fields }, { status: 201 }),
+		);
+		await expect(
+			createClient().requestMedia(movieRequest, apiKeyConnection),
+		).rejects.toMatchObject({
+			details: { seerrRequest: "uncertain", status: 201 },
+		});
+		expect(fetchMock).toHaveBeenCalledOnce();
+	});
+
+	it("does not credit a different requester after a successful session preflight", async () => {
+		const account = { id: 9, displayName: "Bob" };
+		fetchMock
+			.mockResolvedValueOnce(createAccountResponse(account))
+			.mockResolvedValueOnce(Response.json(createdMovie, { status: 201 }));
+		await expect(
+			createClient().requestMedia(movieRequest, {
+				...sessionConnection,
+				account,
+			}),
+		).rejects.toMatchObject({
+			details: { seerrRequest: "uncertain" },
+		});
+		expect(fetchMock).toHaveBeenCalledTimes(2);
+	});
+
+	it.each([{ seasons: [2, 3] }, { seasons: "all" as const }])(
+		"accepts only the confirmed TV subset of $seasons",
+		async ({ seasons }) => {
+			fetchMock.mockResolvedValueOnce(
+				Response.json(createdTv, { status: 201 }),
+			);
+			await expect(
+				createClient().requestMedia(
+					{ ...movieRequest, mediaType: "tv", seasons },
+					apiKeyConnection,
+				),
+			).resolves.toEqual(createdTv);
+		},
+	);
+
+	it.each([
+		{ seasons: undefined },
+		{ seasons: [] },
+		{ seasons: [{ seasonNumber: 3 }, { seasonNumber: 3 }] },
+		{ seasons: [{ seasonNumber: 4 }] },
+		{ seasons: [{ seasonNumber: 3, status: 4 }] },
+		{ seasons: [{ seasonNumber: 0 }], wholeSeries: true },
+	])(
+		"rejects invalid created TV coverage %j",
+		async ({ seasons, wholeSeries }) => {
+			fetchMock.mockResolvedValueOnce(
+				Response.json({ ...createdTv, seasons }, { status: 201 }),
+			);
+			await expect(
+				createClient().requestMedia(
+					{
+						...movieRequest,
+						mediaType: "tv",
+						seasons: wholeSeries ? "all" : [2, 3],
+					},
+					apiKeyConnection,
+				),
+			).rejects.toMatchObject({
+				details: { seerrRequest: "uncertain" },
+			});
+		},
+	);
+
+	it.each([
+		[200, "uncertain"],
+		[201, "uncertain"],
+		[202, "not-created"],
+		[204, "uncertain"],
+		[409, "conflict"],
+	])(
+		"refreshes cached media without replaying a POST on HTTP %i",
+		async (status, outcome) => {
+			fetchMock
+				.mockResolvedValueOnce(Response.json({ id: 123 }))
+				.mockResolvedValueOnce(
+					status === 200
+						? Response.json(createdMovie)
+						: new Response(status === 204 ? null : "not JSON", { status }),
+				)
+				.mockResolvedValueOnce(
+					Response.json({ id: 123, mediaInfo: { status: 2 } }),
+				);
+			const client = createClient();
+			const input = {
+				mediaType: "movie" as const,
+				tmdbId: movieRequest.mediaId,
+			};
+			await client.getMediaStatus(input, apiKeyConnection);
+			await expect(
+				client.requestMedia(movieRequest, apiKeyConnection),
+			).rejects.toMatchObject({
+				details: { seerrRequest: outcome, status },
+			});
+			await expect(
+				client.getMediaStatus(input, apiKeyConnection),
+			).resolves.toMatchObject({ target: "pending" });
+			expect(fetchMock).toHaveBeenCalledTimes(3);
+		},
+	);
+
+	it("reports a lost POST reply as uncertain, without retrying or leaking the transport error", async () => {
+		fetchMock
+			.mockResolvedValueOnce(createAccountResponse())
+			.mockRejectedValueOnce(new TypeError("secret"));
+		await expect(
+			createClient().requestMedia(movieRequest, sessionConnection),
+		).rejects.toMatchObject({
+			details: { seerrRequest: "uncertain" },
+			userMessage: expect.stringContaining("Check Seerr"),
+		});
+		expect(fetchMock).toHaveBeenCalledTimes(2);
 	});
 
 	it.each([401, 403])(
@@ -228,6 +389,18 @@ describe("SeerrClient", () => {
 			code: ErrorCode.SEERR_AUTH_REQUIRED,
 		});
 		expect(fetchMock).toHaveBeenCalledTimes(1);
+	});
+
+	it("does not mistake a blocklist policy for an API-key permission error", async () => {
+		fetchMock.mockResolvedValueOnce(
+			createErrorResponse("This media is blocklisted."),
+		);
+		await expect(
+			createClient().requestMedia(movieRequest, apiKeyConnection),
+		).rejects.toMatchObject({
+			code: ErrorCode.API_ERROR,
+			details: { status: 403, providerMessage: "This media is blocklisted." },
+		});
 	});
 
 	it("preserves quota errors when the session remains valid", async () => {
@@ -457,6 +630,133 @@ describe("SeerrClient", () => {
 		expect(fetchMock).toHaveBeenCalledOnce();
 	});
 
+	it.each(["success", "failure"])(
+		"isolates a pending media %s across a same-URL API-key rotation",
+		async (outcome) => {
+			const oldResponse = Promise.withResolvers<Response>();
+			const newResponse = Promise.withResolvers<Response>();
+			fetchMock
+				.mockReturnValueOnce(oldResponse.promise)
+				.mockReturnValueOnce(newResponse.promise);
+			const client = createClient();
+			const input = {
+				mediaType: "movie" as const,
+				tmdbId: movieRequest.mediaId,
+			};
+			const next = {
+				...apiKeyConnection,
+				auth: { mode: "apiKey", apiKey: "next-key" },
+			} satisfies SeerrConnection;
+			const oldRead = client.getMediaStatus(input, apiKeyConnection);
+			const superseded = {
+				code: ErrorCode.CONFIGURATION_ERROR,
+				message: "Seerr read was superseded.",
+				details: {},
+			};
+			const oldRejection = expect(oldRead).rejects.toMatchObject(superseded);
+			await Promise.resolve();
+			expect(fetchMock).toHaveBeenCalledOnce();
+
+			client.clearMediaCache(next);
+			client.clearMediaCache(); // An ordinary clear must not reopen admission.
+			const newRead = client.getMediaDetails(input, next);
+			await expect(
+				client.getMediaDetails(input, apiKeyConnection),
+			).rejects.toMatchObject(superseded);
+			expect(fetchMock).toHaveBeenCalledTimes(2);
+			expect(
+				new Headers(fetchMock.mock.calls[1]?.[1]?.headers).get("X-Api-Key"),
+			).toBe("next-key");
+
+			oldResponse.resolve(
+				outcome === "success"
+					? Response.json({ id: 123, title: "Old movie" })
+					: createErrorResponse("Old private provider response", 500),
+			);
+			await oldRejection;
+			const sharedRead = client.getMediaStatus(input, next);
+			newResponse.resolve(
+				Response.json({
+					id: 123,
+					title: "New movie",
+					mediaInfo: { status: 5 },
+				}),
+			);
+			await expect(newRead).resolves.toMatchObject({
+				title: "New movie",
+				status: "available",
+			});
+			await expect(sharedRead).resolves.toEqual({
+				target: "available",
+				overall: "available",
+			});
+			expect(fetchMock).toHaveBeenCalledTimes(2);
+		},
+	);
+
+	it.each(["search", "settings", "preview"] as const)(
+		"supersedes pending %s reads without blocking explicit draft validation",
+		async (kind) => {
+			const response = Promise.withResolvers<Response>();
+			fetchMock
+				.mockReturnValueOnce(response.promise)
+				.mockResolvedValueOnce(createAccountResponse());
+			const client = createClient();
+			const read = () => {
+				if (kind === "search")
+					return client.searchMedia("movie", apiKeyConnection);
+				if (kind === "preview")
+					return client.getPreviewData("user/1/quota", apiKeyConnection);
+				return client.getPublicSettings(apiKeyConnection);
+			};
+			const pending = read();
+			const superseded = { message: "Seerr read was superseded.", details: {} };
+			const rejection = expect(pending).rejects.toMatchObject(superseded);
+			await Promise.resolve();
+			expect(fetchMock).toHaveBeenCalledOnce();
+
+			if (kind === "preview")
+				expect(fetchMock.mock.calls[0]?.[1]?.cache).toBe("no-store");
+			client.clearMediaCache(null);
+			await expect(read()).rejects.toMatchObject(superseded);
+			expect(fetchMock).toHaveBeenCalledOnce();
+			response.resolve(
+				Response.json({ results: [], partialRequestsEnabled: false }),
+			);
+			await rejection;
+			await expect(
+				client.validateConnection(apiKeyConnection),
+			).resolves.toMatchObject({ account: { id: 1 } });
+		},
+	);
+
+	it("returns the old POST's success without deleting the new connection's media", async () => {
+		const postResponse = Promise.withResolvers<Response>();
+		fetchMock
+			.mockReturnValueOnce(postResponse.promise)
+			.mockResolvedValueOnce(Response.json({ id: 123, title: "New movie" }));
+		const client = createClient();
+		const input = { mediaType: "movie" as const, tmdbId: movieRequest.mediaId };
+		const next = {
+			...apiKeyConnection,
+			auth: { mode: "apiKey", apiKey: "next-key" },
+		} satisfies SeerrConnection;
+		const post = client.requestMedia(movieRequest, apiKeyConnection);
+		await Promise.resolve();
+		expect(fetchMock).toHaveBeenCalledOnce();
+
+		client.clearMediaCache(next);
+		await expect(client.getMediaDetails(input, next)).resolves.toMatchObject({
+			title: "New movie",
+		});
+		postResponse.resolve(Response.json(createdMovie, { status: 201 }));
+		await expect(post).resolves.toEqual(createdMovie);
+		await expect(client.getMediaDetails(input, next)).resolves.toMatchObject({
+			title: "New movie",
+		});
+		expect(fetchMock).toHaveBeenCalledTimes(2);
+	});
+
 	it("reuses media within the five-minute TTL", async () => {
 		vi.useFakeTimers();
 		fetchMock.mockResolvedValueOnce(
@@ -502,7 +802,7 @@ describe("SeerrClient", () => {
 	it("drops the cached media after a successful request", async () => {
 		fetchMock
 			.mockResolvedValueOnce(Response.json({ id: 123 }))
-			.mockResolvedValueOnce(Response.json({ id: 10, status: 1 }))
+			.mockResolvedValueOnce(Response.json(createdMovie, { status: 201 }))
 			.mockResolvedValueOnce(
 				Response.json({ id: 123, mediaInfo: { status: 2 } }),
 			);

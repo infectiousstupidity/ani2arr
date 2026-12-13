@@ -20,6 +20,8 @@ export interface HostMediaTarget {
 	/** Poster read from the host page, used when no metadata cover is available. */
 	coverImage?: string;
 	mountTarget: HTMLElement;
+	resultGrid?: Element | null;
+	layoutItem?: Element;
 	presentation?: "status-column" | "action-row";
 }
 

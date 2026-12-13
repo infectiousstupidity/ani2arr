@@ -10,7 +10,6 @@ import {
 } from "@tanstack/react-query";
 import type { ExtensionError } from "@/shared/errors/error.types";
 import { logger } from "@/shared/utils/logger";
-import { resetAfterProviderConnectionChange } from "@/queries/invalidation";
 import { queryKeys } from "@/queries/query-keys";
 import type { Provider, ProviderCredentials } from "@/providers/types";
 import type { SeerrConnection } from "@/providers/seerr/types";
@@ -136,10 +135,7 @@ export const useSaveProviderConnection = () => {
 		{ provider: Provider; credentials: ProviderCredentials | null }
 	>({
 		mutationFn: (input) => getAni2arrApi().saveProviderConnection(input),
-		onSuccess: (_, { provider }) => {
-			resetAfterProviderConnectionChange(queryClient, provider);
-			syncOptionsSnapshots(queryClient);
-		},
+		onSuccess: () => syncOptionsSnapshots(queryClient),
 	});
 };
 
@@ -152,9 +148,6 @@ export const useSaveSeerrConnection = () => {
 		{ connection: SeerrConnection | null }
 	>({
 		mutationFn: (input) => getAni2arrApi().saveSeerrConnection(input),
-		onSuccess: () => {
-			queryClient.removeQueries({ queryKey: queryKeys.seerrRoot() });
-			syncOptionsSnapshots(queryClient);
-		},
+		onSuccess: () => syncOptionsSnapshots(queryClient),
 	});
 };

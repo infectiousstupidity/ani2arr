@@ -20,20 +20,24 @@ async function readPersisted(keys: string | string[]) {
 const automaticResolverMock = vi.hoisted(() => vi.fn());
 const bumpMappingsRevisionMock = vi.hoisted(() => vi.fn());
 const getUniqueAniListIdForSourceMock = vi.hoisted(() => vi.fn());
+const captureCurrentGuard = vi.hoisted(() => vi.fn());
 
 vi.mock("@/background/api-services", async () => {
 	const { MappingService } = await vi.importActual<
 		typeof import("@/mapping/mapping.service")
 	>("@/mapping/mapping.service");
 	return {
+		captureResetGuard: captureCurrentGuard,
 		anilistMetadataStore: {
 			getMetadata: vi.fn(async () => ({ metadata: [] })),
 		},
 		mappingService: new MappingService(automaticResolverMock),
 		radarrLibrary: {
+			captureCacheGuard: captureCurrentGuard,
 			getMovieSnapshots: vi.fn(async () => []),
 		},
 		sonarrLibrary: {
+			captureCacheGuard: captureCurrentGuard,
 			getSeriesSnapshots: vi.fn(async () => []),
 			getSeriesLibraryStatusByTvdbId: vi.fn(async ({ tvdbId }) => ({
 				provider: "sonarr" as const,
@@ -91,6 +95,7 @@ function upstreamSnapshot(records: Record<string, object> = {}) {
 describe("source identity mapping boundary", () => {
 	beforeEach(async () => {
 		vi.clearAllMocks();
+		captureCurrentGuard.mockReturnValue(() => true);
 		automaticResolverMock.mockImplementation(
 			async ({ writeToken, provider, identity, anilistId }) =>
 				setAutoResult(

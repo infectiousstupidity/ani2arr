@@ -80,10 +80,6 @@ export async function updateSonarrSeries(
 			input.monitoringAction,
 			input.credentials,
 		);
-		return deps.client.getSeriesById(
-			resolvedUpdate.seriesId,
-			input.credentials,
-		);
 	} catch (error) {
 		const normalized = normalizeError(error);
 		throw createError(
@@ -95,6 +91,26 @@ export async function updateSonarrSeries(
 				partialSuccess: true,
 				step: "monitoringAction",
 				monitoringAction: input.monitoringAction,
+				seriesId: resolvedUpdate.seriesId,
+			},
+		);
+	}
+
+	try {
+		return await deps.client.getSeriesById(
+			resolvedUpdate.seriesId,
+			input.credentials,
+		);
+	} catch (error) {
+		const normalized = normalizeError(error);
+		throw createError(
+			normalized.code,
+			`Saved Sonarr series ${resolvedUpdate.seriesId} and its monitoring changes, but readback failed: ${normalized.message}`,
+			"The series and monitoring changes were saved, but Sonarr could not reload the series.",
+			{
+				...normalized.details,
+				partialSuccess: true,
+				step: "readback",
 				seriesId: resolvedUpdate.seriesId,
 			},
 		);
@@ -225,9 +241,9 @@ function resolveRequiredRootFolderPath(input: {
 	value: string | undefined;
 	fallback: string | undefined;
 }): string {
-	const resolvedValue = input.value?.trim() || input.fallback?.trim() || "";
+	const resolvedValue = input.value?.trim() ? input.value : input.fallback;
 
-	if (!resolvedValue) {
+	if (!resolvedValue?.trim()) {
 		throw createError(
 			ErrorCode.VALIDATION_ERROR,
 			"Missing Sonarr root folder for update.",

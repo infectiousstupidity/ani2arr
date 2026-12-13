@@ -120,14 +120,6 @@ export type RadarrLookupInput = {
 	term: string;
 };
 
-export type ValidateTvdbInput = {
-	tvdbId: TvdbId;
-};
-
-export type ValidateTmdbInput = {
-	tmdbId: TmdbId;
-};
-
 export type GetMappingIdentitiesInput = AniListId[];
 export type GetSeerrTargetInput = {
 	source: SourceIdentity;
@@ -311,8 +303,6 @@ export interface MappingListGroup {
 }
 
 export type MappingIdentity = ActiveMappingIdentity;
-
-export type GetMappingIdentitiesOutput = MappingIdentity[];
 
 export interface MappingDetailsLinkedAniListEntry {
 	anilistId: AniListId;

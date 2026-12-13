@@ -10,6 +10,8 @@ import {
 	type PublicOptionsUpdate,
 } from "@/settings/schema";
 import * as settingsStore from "@/settings/store";
+import { ErrorCode } from "@/shared/errors/error.types";
+import { createError } from "@/shared/errors/error-utils";
 import { useUpdatePublicOptions } from "./options";
 import {
 	normalizeProviderLookupRequest,
@@ -33,6 +35,8 @@ const mocks = vi.hoisted(() => ({
 	useMutation: vi.fn(),
 	useQuery: vi.fn(),
 	queryClient: {
+		resetQueries: vi.fn(),
+		cancelQueries: vi.fn(),
 		setQueryData: vi.fn(),
 		invalidateQueries: vi.fn(),
 	},
@@ -41,6 +45,7 @@ const mocks = vi.hoisted(() => ({
 		getMovieStatus: vi.fn(),
 		getSeerrTarget: vi.fn(),
 		getSeerrMediaStatus: vi.fn(),
+		requestInSeerr: vi.fn(),
 		searchSonarr: vi.fn(),
 		searchSeerrMedia: vi.fn(),
 		updatePublicOptions: vi.fn(),
@@ -217,7 +222,7 @@ describe("normalized query resource hooks", () => {
 		expect(mocks.api.getSeerrMediaStatus).toHaveBeenCalledWith(resource);
 	});
 
-	it("invalidates Seerr status after seeding a successful request", () => {
+	it("refetches Seerr status without seeding a late request result", () => {
 		const requested = {
 			mediaType: "tv",
 			tmdbId: tmdb(10),
@@ -229,10 +234,41 @@ describe("normalized query resource hooks", () => {
 		expect(mocks.queryClient.invalidateQueries).toHaveBeenCalledWith({
 			queryKey: queryKeys.seerrMediaStatusItem("tv", tmdb(10)),
 		});
-		expect(mocks.queryClient.setQueryData).toHaveBeenCalledBefore(
-			mocks.queryClient.invalidateQueries,
-		);
+		expect(mocks.queryClient.setQueryData).not.toHaveBeenCalled();
 	});
+
+	it.each(["conflict", "lost reply"])(
+		"refreshes Seerr without retrying after a %s",
+		async (cause) => {
+			const input = { mediaType: "movie", tmdbId: tmdb(10) } as const;
+			const conflict = createError(
+				ErrorCode.API_ERROR,
+				"Duplicate request",
+				"Already requested",
+				{ status: 409, seerrRequest: "conflict" },
+			);
+			mocks.api.requestInSeerr.mockRejectedValueOnce(
+				cause === "conflict" ? conflict : new Error("No response"),
+			);
+			useRequestInSeerr();
+			const mutation = mocks.useMutation.mock.lastCall?.[0];
+			expect(mutation.retry).toBe(false);
+			const error = await mutation
+				.mutationFn(input)
+				.catch((error_: unknown) => error_);
+			if (cause === "conflict") expect(error).toBe(conflict);
+			else
+				expect(error).toMatchObject({ details: { seerrRequest: "uncertain" } });
+			await mutation.onError(error, input);
+			expect(mocks.api.requestInSeerr).toHaveBeenCalledOnce();
+			expect(mocks.queryClient.invalidateQueries).toHaveBeenCalledWith({
+				queryKey: queryKeys.seerrMediaStatusItem("movie", tmdb(10)),
+			});
+			expect(mocks.queryClient.invalidateQueries).toHaveBeenCalledWith({
+				queryKey: queryKeys.seerrMediaDetails(input),
+			});
+		},
+	);
 
 	it("uses normalized search requests for keys and RPC", async () => {
 		const lookupResource = normalizeProviderLookupRequest({

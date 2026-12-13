@@ -38,7 +38,9 @@ export function getSeerrVisualStatus(
 	if (summary.target === "available") return "available";
 
 	if (
-		["pending", "processing", "deleted-or-blocked"].includes(summary.target)
+		["pending", "processing", "failed", "deleted-or-blocked"].includes(
+			summary.target,
+		)
 	) {
 		return summary.target;
 	}
@@ -89,6 +91,12 @@ export function getSeerrActionState(
 		};
 	}
 
+	if (input.status === "failed")
+		return {
+			state: "unknown",
+			label: "Request failed in Seerr",
+			disabled: false,
+		};
 	if (input.status === "deleted-or-blocked") {
 		return {
 			state: "unknown",

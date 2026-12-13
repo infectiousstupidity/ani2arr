@@ -22,6 +22,7 @@ import {
 	useRadarrActions,
 	useSonarrActions,
 } from "./hooks/provider-connection-actions";
+import { useResetExtensionState } from "./hooks/use-reset-extension-state";
 import { useSeerrConnectionActions } from "./hooks/seerr-connection-actions";
 import { hasHashFlag, useHashRoute } from "./navigation";
 import {
@@ -56,6 +57,8 @@ const OptionsPageContent = () => {
 	const { page, hash, setPage } = useHashRoute();
 	const extensionOptionsQuery = useExtensionOptions();
 	const publicOptionsQuery = usePublicOptions();
+	// The reset broadcast can show the loading screen before the RPC returns.
+	const reset = useResetExtensionState();
 	const sonarrActions = useSonarrActions();
 	const radarrActions = useRadarrActions();
 	const seerrActions = useSeerrConnectionActions();
@@ -205,7 +208,7 @@ const OptionsPageContent = () => {
 				return <UiPage />;
 			}
 			case "advanced": {
-				return <AdvancedPage />;
+				return <AdvancedPage reset={reset} />;
 			}
 			default: {
 				return (

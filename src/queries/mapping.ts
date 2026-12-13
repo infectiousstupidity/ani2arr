@@ -2,14 +2,13 @@
 // src/queries/mapping.ts
 
 import {
-	keepPreviousData,
 	useMutation,
 	useQueries,
 	useQuery,
 	useQueryClient,
 } from "@tanstack/react-query";
 import type { AniListId } from "@/anilist/types";
-import { invalidateAfterMappingChange } from "@/queries/invalidation";
+import { invalidateAfterMappingsRevision } from "@/queries/invalidation";
 import { getAni2arrApi } from "@/rpc";
 import type {
 	ClearMappingIgnoreInput,
@@ -22,7 +21,10 @@ import type {
 	SetMappingRejectedCandidateInput,
 	SetManualMappingInput,
 } from "@/rpc/types";
-import type { SourceIdentity } from "@/mapping/source-identity";
+import {
+	sourceIdentityKey,
+	type SourceIdentity,
+} from "@/mapping/source-identity";
 import type { ExtensionError } from "@/shared/errors/error.types";
 import type { Provider } from "@/providers/types";
 import { createBatchLoader } from "@/shared/utils/batch-loader";
@@ -32,15 +34,15 @@ import {
 	queryKeys,
 } from "./query-keys";
 
+// Mounted clients refresh on the revision. On error, the write may already
+// be durable even though publishing the revision failed.
 export const useSetManualMapping = () => {
 	const queryClient = useQueryClient();
 	return useMutation<{ ok: true }, ExtensionError, SetManualMappingInput>({
 		mutationFn: (input: SetManualMappingInput) =>
 			getAni2arrApi().setManualMapping(input),
-		onSettled: (_data, _error, variables) => {
-			if (variables) {
-				invalidateAfterMappingChange(queryClient, variables);
-			}
+		onSettled: (_data, error) => {
+			if (error) invalidateAfterMappingsRevision(queryClient);
 		},
 	});
 };
@@ -50,10 +52,8 @@ export const useClearManualMapping = () => {
 	return useMutation<{ ok: true }, ExtensionError, ClearManualMappingInput>({
 		mutationFn: (input: ClearManualMappingInput) =>
 			getAni2arrApi().clearManualMapping(input),
-		onSettled: (_data, _error, variables) => {
-			if (variables) {
-				invalidateAfterMappingChange(queryClient, variables);
-			}
+		onSettled: (_data, error) => {
+			if (error) invalidateAfterMappingsRevision(queryClient);
 		},
 	});
 };
@@ -63,9 +63,7 @@ export const useSetMappingIgnore = () => {
 	return useMutation<{ ok: true }, ExtensionError, SetMappingIgnoreInput>({
 		mutationFn: (input: SetMappingIgnoreInput) =>
 			getAni2arrApi().setMappingIgnore(input),
-		onSuccess: (_data, variables) => {
-			invalidateAfterMappingChange(queryClient, variables);
-		},
+		onError: () => invalidateAfterMappingsRevision(queryClient),
 	});
 };
 
@@ -74,9 +72,7 @@ export const useClearMappingIgnore = () => {
 	return useMutation<{ ok: true }, ExtensionError, ClearMappingIgnoreInput>({
 		mutationFn: (input: ClearMappingIgnoreInput) =>
 			getAni2arrApi().clearMappingIgnore(input),
-		onSuccess: (_data, variables) => {
-			invalidateAfterMappingChange(queryClient, variables);
-		},
+		onError: () => invalidateAfterMappingsRevision(queryClient),
 	});
 };
 
@@ -89,9 +85,7 @@ export const useSetMappingRejectedCandidate = () => {
 	>({
 		mutationFn: (input: SetMappingRejectedCandidateInput) =>
 			getAni2arrApi().setMappingRejectedCandidate(input),
-		onSuccess: (_data, variables) => {
-			invalidateAfterMappingChange(queryClient, variables);
-		},
+		onError: () => invalidateAfterMappingsRevision(queryClient),
 	});
 };
 
@@ -104,9 +98,7 @@ export const useClearMappingRejectedCandidate = () => {
 	>({
 		mutationFn: (input: ClearMappingRejectedCandidateInput) =>
 			getAni2arrApi().clearMappingRejectedCandidate(input),
-		onSuccess: (_data, variables) => {
-			invalidateAfterMappingChange(queryClient, variables);
-		},
+		onError: () => invalidateAfterMappingsRevision(queryClient),
 	});
 };
 
@@ -160,19 +152,46 @@ export const useMappingIdentities = (
 	return { data, pendingIds };
 };
 
+// Cache each source independently so a failed append cannot erase earlier results.
+const sourceAniListIdLoader = createBatchLoader<
+	SourceIdentity,
+	AniListId | null
+>({
+	keyOf: sourceIdentityKey,
+	windowMs: 0,
+	loadMany: async (sources) => {
+		const ids = await getAni2arrApi().resolveAniListIdsForSources(sources);
+		return sources.map((source) => ids[sourceIdentityKey(source)] ?? null);
+	},
+});
+
 export const useSourceAniListIdMap = (
 	sources: readonly SourceIdentity[],
 	options?: { enabled?: boolean },
 ) => {
-	return useQuery<Record<string, AniListId | null>, ExtensionError>({
-		queryKey: queryKeys.sourceAniListIds(sources),
-		queryFn: () => getAni2arrApi().resolveAniListIdsForSources([...sources]),
-		enabled: (options?.enabled ?? true) && sources.length > 0,
-		// Keep resolved cards stable while a grown source list loads.
-		placeholderData: keepPreviousData,
-		staleTime: 10 * 60 * 1000,
-		gcTime: 60 * 60 * 1000,
-		refetchOnWindowFocus: false,
+	const uniqueSources = [
+		...new Map(sources.map((source) => [sourceIdentityKey(source), source])),
+	];
+	const enabled = options?.enabled ?? true;
+	return useQueries({
+		queries: uniqueSources.map(([, source]) => ({
+			queryKey: queryKeys.sourceAniListId(source),
+			queryFn: () => sourceAniListIdLoader.load(source),
+			enabled,
+			staleTime: 10 * 60 * 1000,
+			gcTime: 60 * 60 * 1000,
+			refetchOnWindowFocus: false,
+		})),
+		combine: (results) => {
+			const data: Record<string, AniListId | null> = {};
+			const pendingSources: Partial<Record<string, true>> = {};
+			for (const [index, result] of results.entries()) {
+				const [key] = uniqueSources[index]!;
+				if (result.data !== undefined) data[key] = result.data;
+				else if (enabled && result.isPending) pendingSources[key] = true;
+			}
+			return { data, pendingSources };
+		},
 	});
 };
 

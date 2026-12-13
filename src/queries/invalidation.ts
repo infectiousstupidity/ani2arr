@@ -12,30 +12,17 @@ import type { SeerrMediaType } from "@/providers/seerr/types";
 import { PROVIDERS, type Provider } from "@/providers/types";
 import { queryKeys } from "@/queries/query-keys";
 
-export function invalidateAfterMappingChange(
-	queryClient: QueryClient,
-	input: { provider: Provider; source: SourceIdentity },
-): void {
-	queryClient.invalidateQueries({
-		queryKey: queryKeys.providerMediaStatusItem(input.provider, input.source),
-	});
-	queryClient.invalidateQueries({ queryKey: queryKeys.mappings() });
-	queryClient.invalidateQueries({
-		queryKey: queryKeys.mappingIdentitiesRoot(),
-	});
-	queryClient.invalidateQueries({
-		queryKey: queryKeys.mappingInspectionItem(input.provider, input.source),
-	});
-	queryClient.invalidateQueries({
-		queryKey: queryKeys.providerLookupRoot(input.provider),
-	});
+export const seerrPreviewRoot = [...queryKeys.seerrRoot(), "bulk"] as const;
+export const bulkPreviewRoot = [...queryKeys.mappingRoot(), "bulk"] as const;
 
-	if (input.provider === "radarr") {
-		queryClient.invalidateQueries({ queryKey: queryKeys.seerrTargetsRoot() });
-		queryClient.invalidateQueries({
-			queryKey: queryKeys.seerrLinkedAniListEntriesRoot(),
-		});
-	}
+function invalidateSupersededReads(
+	queryClient: QueryClient,
+	queryKey: QueryKey,
+): Promise<void> {
+	// Invalidation alone can reuse a pending first fetch. Cancel synchronously
+	// before starting the refetch, including for queries without observers.
+	void queryClient.cancelQueries({ queryKey });
+	return queryClient.invalidateQueries({ queryKey });
 }
 
 export function invalidateAfterMappingsRevision(
@@ -46,18 +33,22 @@ export function invalidateAfterMappingsRevision(
 		invalidateAfterScopedMappingsRevision(queryClient, anilistIds);
 		return;
 	}
-	queryClient.invalidateQueries({ queryKey: queryKeys.mappingRoot() });
-	queryClient.invalidateQueries({ queryKey: queryKeys.seerrTargetsRoot() });
-	queryClient.invalidateQueries({
-		queryKey: queryKeys.seerrLinkedAniListEntriesRoot(),
-	});
+	invalidateSupersededReads(queryClient, queryKeys.mappingRoot());
+	invalidateSupersededReads(queryClient, queryKeys.seerrTargetsRoot());
+	invalidateSupersededReads(queryClient, seerrPreviewRoot);
+	invalidateSupersededReads(
+		queryClient,
+		queryKeys.seerrLinkedAniListEntriesRoot(),
+	);
 	for (const provider of PROVIDERS) {
-		queryClient.invalidateQueries({
-			queryKey: queryKeys.providerMediaStatusRoot(provider),
-		});
-		queryClient.invalidateQueries({
-			queryKey: queryKeys.providerLookupRoot(provider),
-		});
+		invalidateSupersededReads(
+			queryClient,
+			queryKeys.providerMediaStatusRoot(provider),
+		);
+		invalidateSupersededReads(
+			queryClient,
+			queryKeys.providerLookupRoot(provider),
+		);
 	}
 }
 
@@ -70,6 +61,15 @@ function invalidateAfterScopedMappingsRevision(
 	queryClient: QueryClient,
 	anilistIds: readonly AniListId[],
 ): void {
+	// A hidden installment outside the selection can change a shared target.
+	for (const queryKey of [bulkPreviewRoot, seerrPreviewRoot])
+		void queryClient.resetQueries({
+			queryKey,
+			predicate: ({ meta }) => {
+				const ids = meta?.bulkMappingIds;
+				return ids instanceof Set && anilistIds.some((id) => ids.has(id));
+			},
+		});
 	const changedKeys = new Set(
 		anilistIds.map((id) => sourceIdentityKey({ source: "anilist", id })),
 	);
@@ -85,10 +85,8 @@ function invalidateAfterScopedMappingsRevision(
 		queryClient.invalidateQueries({ queryKey: queryKeys.mappingIdentity(id) });
 	}
 	queryClient.invalidateQueries({ queryKey: queryKeys.mappings() });
-	queryClient.invalidateQueries({
-		queryKey: queryKeys.mappingInspectionRoot(),
-		predicate: sourceKeyAt(4),
-	});
+	// Inspections can include other titles linked to the same Arr target.
+	invalidateSupersededReads(queryClient, queryKeys.mappingInspectionRoot());
 	queryClient.invalidateQueries({
 		queryKey: queryKeys.seerrTargetsRoot(),
 		predicate: ({ queryKey }) => {
@@ -99,9 +97,10 @@ function invalidateAfterScopedMappingsRevision(
 			);
 		},
 	});
-	queryClient.invalidateQueries({
-		queryKey: queryKeys.seerrLinkedAniListEntriesRoot(),
-	});
+	invalidateSupersededReads(
+		queryClient,
+		queryKeys.seerrLinkedAniListEntriesRoot(),
+	);
 	for (const provider of PROVIDERS) {
 		queryClient.invalidateQueries({
 			queryKey: queryKeys.providerMediaStatusRoot(provider),
@@ -129,13 +128,16 @@ export function invalidateAfterProviderLibraryChange(
 export function invalidateAfterSeerrRequest(
 	queryClient: QueryClient,
 	input: { mediaType: SeerrMediaType; tmdbId: TmdbId },
-): void {
-	queryClient.invalidateQueries({
-		queryKey: queryKeys.seerrMediaStatusItem(input.mediaType, input.tmdbId),
-	});
-	queryClient.invalidateQueries({
-		queryKey: queryKeys.seerrMediaDetails(input),
-	});
+): Promise<unknown> {
+	// Any request can change the account quota, including unrelated titles.
+	void queryClient.resetQueries({ queryKey: seerrPreviewRoot });
+	return Promise.all([
+		invalidateSupersededReads(
+			queryClient,
+			queryKeys.seerrMediaStatusItem(input.mediaType, input.tmdbId),
+		),
+		invalidateSupersededReads(queryClient, queryKeys.seerrMediaDetails(input)),
+	]);
 }
 
 export function invalidateAfterProviderMediaChange(
@@ -152,10 +154,26 @@ export function invalidateAfterProviderMediaChange(
 
 export function resetAfterProviderConnectionChange(
 	queryClient: QueryClient,
-	provider: Provider,
+	provider: Provider | "seerr",
 ): void {
-	queryClient.removeQueries({
-		queryKey: queryKeys.providerRoot(provider),
+	// Reset both discards previous data (including inactive queries) and refetches
+	// active observers. Invalidation alone retains old data and may reuse pending work.
+	if (provider === "seerr") {
+		void queryClient.resetQueries({ queryKey: queryKeys.seerrRoot() });
+		return;
+	}
+	void queryClient.resetQueries({ queryKey: bulkPreviewRoot });
+	void queryClient.resetQueries({ queryKey: queryKeys.providerRoot(provider) });
+	void queryClient.resetQueries({
+		queryKey: [...queryKeys.mappingInspectionRoot(), provider],
 	});
-	queryClient.invalidateQueries({ queryKey: queryKeys.mappings() });
+	void queryClient.resetQueries({ queryKey: queryKeys.mappings() });
+}
+
+export function resetAfterExtensionReset(
+	queryClient: QueryClient,
+): Promise<void> {
+	// resetQueries cancels pending fetches, discards cached results and refetches
+	// only active observers, including when the cancelled fetch was their first.
+	return queryClient.resetQueries({ queryKey: queryKeys.all });
 }

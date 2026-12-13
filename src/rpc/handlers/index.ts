@@ -3,6 +3,12 @@
 
 import type { Ani2arrApi } from "@/rpc";
 import type { GetProviderFormResourcesInput } from "@/rpc/types";
+import { captureResetGuard } from "@/background/api-services";
+import { setAnimeHidden } from "@/settings/hidden-anime";
+import { addBulkTarget } from "./bulk-add";
+import { submitSeerrTarget } from "./seerr-submit";
+import { getSeerrPreview } from "./seerr-preview";
+import { getBulkPreview } from "./bulk-preview";
 import { anilistHandlers } from "./anilist.handlers";
 import { maintenanceHandlers } from "./maintenance.handlers";
 import { mappingHandlers } from "./mapping.handlers";
@@ -42,9 +48,25 @@ export function createApiHandlers(
 
 	return {
 		...anilistHandlers,
+		setAnimeHidden: afterSettings(
+			async (input: Parameters<typeof setAnimeHidden>[0]) => {
+				if (!captureResetGuard()()) throw new Error("Reset in progress.");
+				await setAnimeHidden(input);
+			},
+		),
+		getBulkPreview: afterStorage(getBulkPreview),
+		getSeerrPreview: afterStorage(getSeerrPreview),
+		submitSeerrTarget: afterStorage(submitSeerrTarget),
+		addBulkTarget: afterStorage(addBulkTarget),
 		...myAnimeListHandlers,
-		testSonarrConnection: providerHandlers.testSonarrConnection,
-		testRadarrConnection: providerHandlers.testRadarrConnection,
+		testSonarrConnection: afterSettings(
+			providerHandlers.testSonarrConnection,
+			(input) => input === undefined,
+		),
+		testRadarrConnection: afterSettings(
+			providerHandlers.testRadarrConnection,
+			(input) => input === undefined,
+		),
 		checkSeerrSession: providerHandlers.checkSeerrSession,
 		testSeerrApiKeyConnection: providerHandlers.testSeerrApiKeyConnection,
 
@@ -70,7 +92,6 @@ export function createApiHandlers(
 			usesSavedCredentials,
 		),
 		searchSonarr: afterStorage(sonarrHandlers.searchSonarr),
-		validateTvdbId: afterSettings(sonarrHandlers.validateTvdbId),
 
 		getMovieStatus: afterStorage(radarrHandlers.getMovieStatus),
 		addToRadarr: afterSettings(radarrHandlers.addToRadarr),
@@ -80,7 +101,6 @@ export function createApiHandlers(
 			usesSavedCredentials,
 		),
 		searchRadarr: afterStorage(radarrHandlers.searchRadarr),
-		validateTmdbId: afterSettings(radarrHandlers.validateTmdbId),
 
 		getSeerrTarget: afterMappings(
 			afterSettings(

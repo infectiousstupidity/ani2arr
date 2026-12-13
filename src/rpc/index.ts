@@ -5,6 +5,17 @@ import {
 	registerService,
 	type ProxyServiceKey,
 } from "@webext-core/proxy-service";
+import type {
+	SeerrPreview,
+	SeerrOperation,
+	SeerrResult,
+} from "./seerr-preview";
+import type {
+	BulkOperation,
+	BulkPreview,
+	BulkResult,
+	BulkSource,
+} from "./bulk";
 import type { AniListId, AniListMedia } from "@/anilist/types";
 import type { SourceIdentity } from "@/mapping/source-identity";
 import type { MyAnimeListId } from "@/myanimelist/types";
@@ -33,8 +44,6 @@ import type {
 	ClearManualMappingInput,
 	SonarrLookupInput,
 	RadarrLookupInput,
-	ValidateTvdbInput,
-	ValidateTmdbInput,
 	SetMappingIgnoreInput,
 	ClearMappingIgnoreInput,
 	SetMappingRejectedCandidateInput,
@@ -69,6 +78,17 @@ import type {
 } from "./types";
 
 export interface Ani2arrApi {
+	setAnimeHidden(input: {
+		anilistId: AniListId;
+		title: string | null;
+	}): Promise<void>;
+	getBulkPreview(sources: BulkSource[]): Promise<BulkPreview>;
+	getSeerrPreview(sources: BulkSource[]): Promise<SeerrPreview>;
+	submitSeerrTarget(
+		operation: SeerrOperation,
+		origin: string,
+	): Promise<SeerrResult>;
+	addBulkTarget(input: BulkOperation): Promise<BulkResult>;
 	getSeriesStatus(input: StatusInput): Promise<GetSeriesStatusOutput>;
 	getMovieStatus(input: StatusInput): Promise<GetMovieStatusOutput>;
 	addToSonarr(input: AddSonarrInput): Promise<SonarrSeries>;
@@ -83,10 +103,10 @@ export interface Ani2arrApi {
 	): Promise<{ ok: true }>;
 	saveSeerrConnection(input: SaveSeerrConnectionInput): Promise<{ ok: true }>;
 	testSonarrConnection(
-		input: ProviderConnectionTestInput,
+		input?: ProviderConnectionTestInput,
 	): Promise<{ version: string }>;
 	testRadarrConnection(
-		input: ProviderConnectionTestInput,
+		input?: ProviderConnectionTestInput,
 	): Promise<{ version: string }>;
 	checkSeerrSession(
 		input: CheckSeerrSessionInput,
@@ -96,7 +116,10 @@ export interface Ani2arrApi {
 	): Promise<SeerrConnectionCheckOutput>;
 	checkConfiguredSeerrConnection(): Promise<SeerrConnectionCheckOutput>;
 	checkConfiguredSeerrCsrfSupport(): Promise<{ ok: true }>;
-	requestInSeerr(input: RequestInSeerrInput): Promise<RequestInSeerrOutput>;
+	requestInSeerr(
+		input: RequestInSeerrInput,
+		origin?: string,
+	): Promise<RequestInSeerrOutput>;
 	getSeerrMediaStatus(
 		input: GetSeerrMediaStatusInput,
 	): Promise<GetSeerrMediaStatusOutput>;
@@ -139,12 +162,6 @@ export interface Ani2arrApi {
 	): Promise<{ ok: true }>;
 	searchSonarr(input: SonarrLookupInput): Promise<SonarrLookupOutput>;
 	searchRadarr(input: RadarrLookupInput): Promise<RadarrLookupOutput>;
-	validateTvdbId(
-		input: ValidateTvdbInput,
-	): Promise<{ isInLibrary: boolean; inCatalog: boolean }>;
-	validateTmdbId(
-		input: ValidateTmdbInput,
-	): Promise<{ isInLibrary: boolean; inCatalog: boolean }>;
 	clearPersistentCaches(): Promise<{ ok: true }>;
 	resetExtensionState(): Promise<{ ok: true; permissionsCleared: boolean }>;
 	getMappings(): Promise<MappingListGroup[]>;

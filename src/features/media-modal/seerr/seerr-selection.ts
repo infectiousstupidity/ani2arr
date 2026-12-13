@@ -30,12 +30,6 @@ export function getSeerrTargetSeasonKey(
 	return `tmdb:${target.seasons?.join(",") ?? ""}`;
 }
 
-export function isSelectableSeerrSeason(
-	season: Pick<SeerrSeasonStatus, "requestable" | "status">,
-): boolean {
-	return season.requestable || season.status === "partial";
-}
-
 export function getRequestableSeasonNumbers(
 	seasons: readonly SeerrSeasonStatus[] | undefined,
 	enableSpecialEpisodes = true,
@@ -44,7 +38,7 @@ export function getRequestableSeasonNumbers(
 		(seasons ?? [])
 			.filter(
 				(season) =>
-					isSelectableSeerrSeason(season) &&
+					season.requestable &&
 					season.episodeCount !== 0 &&
 					(enableSpecialEpisodes || season.seasonNumber !== 0),
 			)

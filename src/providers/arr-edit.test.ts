@@ -1,7 +1,7 @@
 /** Focused full-payload and provider-specific Arr edit tests. */
 
 import { describe, expect, it, vi } from "vitest";
-import type { RadarrClient } from "./radarr/client";
+import { RadarrClient } from "./radarr/client";
 import { updateRadarrMovie } from "./radarr/edit";
 import type { RadarrMovie } from "./radarr/types";
 import type {
@@ -129,95 +129,156 @@ describe("Arr edit workflows", () => {
 		);
 	});
 
-	it("reports Sonarr partial success when monitoring fails after update", async () => {
-		const existingSeries = createSeries();
-		const client = {
-			findSeriesByTvdbId: vi.fn(async () => existingSeries),
-			getSeriesById: vi.fn(async () => existingSeries),
-			getSeriesFolderName: vi.fn(),
-			getTags: vi.fn(async () => []),
-			createTag: vi.fn(),
-			updateSeries: vi.fn(async () => existingSeries),
-			setSeriesMonitorMode: vi.fn(async () => {
-				throw new Error("Season pass failed");
-			}),
-		};
+	it.each([undefined, "/tv "])(
+		"does not move Sonarr media under a root with a trailing space (%s)",
+		async (selectedRoot) => {
+			const series = createSeries({
+				rootFolderPath: "/tv ",
+				path: "/tv /Example Series",
+			});
+			const client = {
+				findSeriesByTvdbId: vi.fn(async () => series),
+				getSeriesById: vi.fn(async () => series),
+				getSeriesFolderName: vi.fn(async () => ({ folder: "Example Series" })),
+				updateSeries: vi.fn(async () => series),
+			};
 
-		await expect(
-			updateSonarrSeries(
+			await updateSonarrSeries(
 				{
 					tvdbId,
-					title: "Example Series",
+					title: series.title,
 					form: {
-						rootFolderPath: "/series",
-						qualityProfileId,
-						tags: [],
+						...(selectedRoot === undefined
+							? {}
+							: { rootFolderPath: selectedRoot }),
+						monitored: false,
 						freeformTags: [],
 					},
-					monitoringAction: "all",
 					credentials,
 				},
 				{ client: client as unknown as SonarrClient },
-			),
-		).rejects.toMatchObject({
-			details: {
-				partialSuccess: true,
-				step: "monitoringAction",
-				seriesId: existingSeries.id,
-			},
-		});
+			);
 
-		expect(client.updateSeries).toHaveBeenCalledOnce();
-		expect(client.getSeriesFolderName).not.toHaveBeenCalled();
-	});
+			expect(client.updateSeries).toHaveBeenCalledWith(
+				series.id,
+				{ ...series, monitored: false },
+				credentials,
+				{ moveFiles: false },
+			);
+		},
+	);
 
-	it("preserves a nested Radarr relative folder when changing roots", async () => {
-		const shallowMovie = createMovie({
-			path: "/movies/Old Folder",
-		});
-		const fullMovie = {
-			...shallowMovie,
-			titleSlug: "example-movie",
-			path: "/movies/Anime/Example Movie",
-			minimumAvailability: "announced" as const,
-		};
-		const updatedMovie = {
-			...fullMovie,
-			rootFolderPath: "/movies-4k",
-			path: "/movies-4k/Anime/Example Movie",
-		};
-		const client = {
-			findMovieByTmdbId: vi.fn(async () => shallowMovie),
-			getMovieById: vi.fn(async () => fullMovie),
-			getTags: vi.fn(async () => []),
-			createTag: vi.fn(),
-			updateMovie: vi.fn(async () => updatedMovie),
-		};
+	it.each([
+		{
+			step: "monitoringAction",
+			userMessage:
+				"The series was updated, but Sonarr could not apply the monitoring action.",
+		},
+		{
+			step: "readback",
+			userMessage:
+				"The series and monitoring changes were saved, but Sonarr could not reload the series.",
+		},
+	])(
+		"distinguishes Sonarr $step failure after saving the edit",
+		async ({ step, userMessage }) => {
+			const existingSeries = createSeries();
+			const updatedSeries = {
+				...existingSeries,
+				qualityProfileId: updatedQualityProfileId,
+			};
+			const client = {
+				findSeriesByTvdbId: vi.fn(async () => existingSeries),
+				getSeriesById: vi
+					.fn()
+					.mockResolvedValueOnce(existingSeries)
+					.mockRejectedValue(new Error("Readback failed")),
+				updateSeries: vi.fn(async () => updatedSeries),
+				setSeriesMonitorMode: vi.fn(async () => {
+					if (step === "monitoringAction")
+						throw new Error("Season pass failed");
+				}),
+			};
 
-		await expect(
-			updateRadarrMovie(
+			await expect(
+				updateSonarrSeries(
+					{
+						tvdbId,
+						title: existingSeries.title,
+						form: {
+							qualityProfileId: updatedQualityProfileId,
+							freeformTags: [],
+						},
+						monitoringAction: "all",
+						credentials,
+					},
+					{ client: client as unknown as SonarrClient },
+				),
+			).rejects.toMatchObject({
+				userMessage: expect.stringContaining(userMessage),
+				details: { partialSuccess: true, step, seriesId: existingSeries.id },
+			});
+
+			expect(client.updateSeries).toHaveBeenCalledExactlyOnceWith(
+				existingSeries.id,
+				updatedSeries,
+				credentials,
+				{ moveFiles: false },
+			);
+			expect(client.setSeriesMonitorMode).toHaveBeenCalledExactlyOnceWith(
+				existingSeries.id,
+				"all",
+				credentials,
+			);
+			expect(client.getSeriesById).toHaveBeenCalledTimes(
+				step === "readback" ? 2 : 1,
+			);
+		},
+	);
+
+	it.each([
+		{ root: undefined, path: "/movies /Anime/Example Movie/", move: false },
+		{ root: "/Movies", path: "/Movies/Anime/Example Movie", move: true },
+	])(
+		"sends the correct Radarr PUT path with moveFiles=$move",
+		async ({ root, path, move }) => {
+			const currentPath = "/movies /Anime/Example Movie/";
+			const fullMovie = createMovie({
+				rootFolderPath: "/movies ",
+				path: currentPath,
+				folderName: currentPath,
+			});
+			const fetchMock = vi
+				.fn<typeof fetch>()
+				.mockResolvedValueOnce(Response.json([createMovie()]))
+				.mockResolvedValueOnce(Response.json(fullMovie))
+				.mockResolvedValueOnce(Response.json({ ...fullMovie, path }));
+			vi.stubGlobal("fetch", fetchMock);
+
+			await updateRadarrMovie(
 				{
 					tmdbId,
 					form: {
-						rootFolderPath: "/movies-4k",
+						...(root === undefined ? {} : { rootFolderPath: root }),
+						monitored: false,
 						freeformTags: [],
 					},
 					credentials,
 				},
-				{ client: client as unknown as RadarrClient },
-			),
-		).resolves.toBe(updatedMovie);
+				{ client: new RadarrClient({ hasUrlPermission: async () => true }) },
+			);
 
-		expect(client.updateMovie).toHaveBeenCalledWith(
-			fullMovie.id,
-			{
+			const [url, request] = fetchMock.mock.calls[2] ?? [];
+			expect(url).toBe(
+				`${credentials.url}/api/v3/movie/${fullMovie.id}?moveFiles=${move}`,
+			);
+			expect(request?.method).toBe("PUT");
+			expect(JSON.parse(String(request?.body))).toEqual({
 				...fullMovie,
-				rootFolderPath: "/movies-4k",
-				path: "/movies-4k/Anime/Example Movie",
-				tags: [],
-			},
-			credentials,
-			{ moveFiles: true },
-		);
-	});
+				rootFolderPath: root ?? fullMovie.rootFolderPath,
+				path,
+				monitored: false,
+			});
+		},
+	);
 });

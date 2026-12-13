@@ -17,7 +17,6 @@ const ANILIST_API = "https://graphql.anilist.co";
 const BATCH_SIZE = 50;
 const BATCH_DELAY_MS = 300;
 const GENERATOR_STALE_MS = 30 * 24 * 60 * 60 * 1000; // 30 days
-const CHECKPOINT_INTERVAL = 40;
 const MAX_CHUNK_BYTES = 4.5 * 1024 * 1024;
 const CHUNK_FILE_PREFIX = "anilist-static-metadata.part-";
 const CHUNK_FILE_PATTERN = /^anilist-static-metadata\.part-\d+\.json$/;
@@ -60,9 +59,8 @@ const extractAniListIds = (source) => {
 	}
 
 	for (const [rawKey, rawValue] of Object.entries(source)) {
-		const record =
-			typeof rawValue === "object" && rawValue !== null ? rawValue : null;
-		const explicit = record?.anilist_id ?? record?.anilist ?? record?.aniId;
+		const explicit =
+			rawValue?.anilist_id ?? rawValue?.anilist ?? rawValue?.aniId;
 		const id = coerceId(explicit ?? rawKey);
 		if (id) ids.add(id);
 	}
@@ -135,21 +133,21 @@ const toChunkFilename = (index) => `${CHUNK_FILE_PREFIX}${index + 1}.json`;
 
 const splitIntoChunks = (entries, generatedAt) => {
 	const chunks = [];
+	const envelopeBytes = Buffer.byteLength(
+		JSON.stringify(toChunkBundle([], generatedAt)),
+	);
 	let current = [];
+	let currentBytes = envelopeBytes;
 
 	for (const entry of entries) {
-		const next = [...current, entry];
-		const nextSize = Buffer.byteLength(
-			JSON.stringify(toChunkBundle(next, generatedAt)),
-		);
-
-		if (current.length > 0 && nextSize > MAX_CHUNK_BYTES) {
+		const entryBytes = Buffer.byteLength(JSON.stringify(entry));
+		if (current.length > 0 && currentBytes + 1 + entryBytes > MAX_CHUNK_BYTES) {
 			chunks.push(current);
-			current = [entry];
-			continue;
+			current = [];
+			currentBytes = envelopeBytes;
 		}
-
-		current = next;
+		currentBytes += entryBytes + (current.length > 0 ? 1 : 0);
+		current.push(entry);
 	}
 
 	if (current.length > 0) {
@@ -160,11 +158,7 @@ const splitIntoChunks = (entries, generatedAt) => {
 };
 
 const persistBundle = (entries, generatedAt = Date.now()) => {
-	const deduped = Array.from(
-		new Map(entries.map((entry) => [entry.id, entry])).entries(),
-	)
-		.map(([, entry]) => entry)
-		.sort((a, b) => a.id - b.id);
+	const sorted = [...entries].toSorted((a, b) => a.id - b.id);
 
 	fs.mkdirSync(OUTPUT_DIR, { recursive: true });
 
@@ -174,7 +168,7 @@ const persistBundle = (entries, generatedAt = Date.now()) => {
 		}
 	}
 
-	const chunkEntries = splitIntoChunks(deduped, generatedAt);
+	const chunkEntries = splitIntoChunks(sorted, generatedAt);
 	const chunks = chunkEntries.map((chunk, index) => {
 		const file = toChunkFilename(index);
 		fs.writeFileSync(
@@ -190,8 +184,23 @@ const persistBundle = (entries, generatedAt = Date.now()) => {
 	};
 
 	fs.writeFileSync(OUTPUT_FILE, JSON.stringify(payload, null, 2));
-	return deduped;
+	return sorted;
 };
+
+const isNullableString = (value) => value === null || typeof value === "string";
+
+const hasNullableStrings = (value, keys) =>
+	value === null ||
+	(typeof value === "object" &&
+		keys.every((key) => isNullableString(value[key])));
+
+const isMediaRow = (row) =>
+	row &&
+	Number.isInteger(row.id) &&
+	hasNullableStrings(row.title, ["english", "romaji", "native"]) &&
+	(row.seasonYear === null || Number.isInteger(row.seasonYear)) &&
+	isNullableString(row.format) &&
+	hasNullableStrings(row.coverImage, ["medium", "large", "extraLarge"]);
 
 const fetchMetadataBatch = async (ids, attempt = 0) => {
 	if (ids.length === 0) return [];
@@ -204,20 +213,30 @@ const fetchMetadataBatch = async (ids, attempt = 0) => {
 		if (resp.status === 429 && attempt < 5) {
 			const retryAfterHeader = resp.headers.get("Retry-After");
 			const retryAfterSeconds = Number(retryAfterHeader);
-			const retryAfter = !isNaN(retryAfterSeconds)
-				? retryAfterSeconds * 1000
-				: 5000;
+			const retryAfter = Number.isNaN(retryAfterSeconds)
+				? 5000
+				: retryAfterSeconds * 1000;
 			await delay(retryAfter);
 			return fetchMetadataBatch(ids, attempt + 1);
 		}
 		throw new Error(`AniList request failed (${resp.status})`);
 	}
 	const json = await resp.json();
+	if (
+		json?.errors !== undefined &&
+		(!Array.isArray(json.errors) || json.errors.length > 0)
+	) {
+		throw new Error("AniList returned GraphQL errors");
+	}
 	const media = json?.data?.Page?.media;
-	if (!Array.isArray(media)) return [];
-	return media
-		.filter((m) => m && typeof m.id === "number")
-		.map(toMetadataEntry);
+	const requested = new Set(ids);
+	if (
+		!Array.isArray(media) ||
+		!media.every((row) => isMediaRow(row) && requested.delete(row.id))
+	) {
+		throw new Error("AniList returned malformed batch data");
+	}
+	return media.map((row) => toMetadataEntry(row));
 };
 
 const main = async () => {
@@ -239,54 +258,43 @@ const main = async () => {
 		...extractAniListIds(fallback),
 	]);
 	if (ids.size === 0) {
-		console.error("No AniList IDs found from static mapping sources.");
-		process.exit(1);
+		throw new Error("No AniList IDs found from static mapping sources.");
 	}
 	console.log(`Discovered ${ids.size} AniList IDs from static mappings.`);
 
-	const freshEntries = [];
+	const candidate = new Map();
 	const toFetch = [];
 	const now = Date.now();
 	for (const id of ids) {
 		const existingEntry = existingMap.get(id);
+		if (existingEntry) candidate.set(id, existingEntry);
 		if (
-			existingEntry &&
-			now - (existingEntry.updatedAt ?? 0) < GENERATOR_STALE_MS
+			!existingEntry ||
+			now - (existingEntry.updatedAt ?? 0) >= GENERATOR_STALE_MS
 		) {
-			freshEntries.push(existingEntry);
-		} else {
 			toFetch.push(id);
 		}
 	}
 
-	console.log(
-		`Reusing ${freshEntries.length} fresh entries; fetching ${toFetch.length} missing/stale entries.`,
-	);
+	console.log(`Fetching ${toFetch.length} missing/stale entries.`);
 
 	for (let i = 0; i < toFetch.length; i += BATCH_SIZE) {
 		const batch = toFetch.slice(i, i + BATCH_SIZE);
-		try {
-			const entries = await fetchMetadataBatch(batch);
-			freshEntries.push(...entries);
-			console.log(
-				`Fetched batch ${i / BATCH_SIZE + 1}/${Math.ceil(toFetch.length / BATCH_SIZE)} (${entries.length} entries)`,
-			);
-			await delay(BATCH_DELAY_MS);
-			const batchNumber = Math.floor(i / BATCH_SIZE) + 1;
-			if (batchNumber % CHECKPOINT_INTERVAL === 0) {
-				const snapshot = persistBundle(freshEntries);
-				console.log(`Checkpoint saved (${snapshot.length} entries)`);
-			}
-		} catch (error) {
-			console.warn(`Batch ${i / BATCH_SIZE + 1} failed: ${error.message}`);
-		}
+		const batchNumber = i / BATCH_SIZE + 1;
+		const entries = await fetchMetadataBatch(batch).catch((error) => {
+			throw new Error(`Batch ${batchNumber} failed: ${error.message}`, {
+				cause: error,
+			});
+		});
+		for (const entry of entries) candidate.set(entry.id, entry);
+		console.log(
+			`Fetched batch ${batchNumber}/${Math.ceil(toFetch.length / BATCH_SIZE)} (${entries.length} entries)`,
+		);
+		await delay(BATCH_DELAY_MS);
 	}
 
-	const finalBundle = persistBundle(freshEntries, Date.now());
+	const finalBundle = persistBundle(candidate.values());
 	console.log(`Wrote ${finalBundle.length} entries to ${OUTPUT_FILE}`);
 };
 
-main().catch((error) => {
-	console.error(error);
-	process.exit(1);
-});
+await main();

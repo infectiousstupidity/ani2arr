@@ -1,25 +1,25 @@
-/** Media modal open/close state ownership for modal launches. */
-// src/features/media-modal/hooks/use-media-modal-state.ts
+import { useCallback, useRef, useState } from "react";
+import type { MediaModalOpenState } from "../types";
 
-import { useCallback, useState } from "react";
-import type { MediaModalOpenState, MediaModalState } from "../types";
-
-export interface UseMediaModalStateResult {
-	state: MediaModalState;
-	open(input: MediaModalOpenState): void;
+interface MediaModalLaunch {
+	key: number;
+	state: MediaModalOpenState;
 	close(): void;
 }
 
-export function useMediaModalState(): UseMediaModalStateResult {
-	const [state, setState] = useState<MediaModalState>(null);
+export function useMediaModalState() {
+	const [launch, setLaunch] = useState<MediaModalLaunch | null>(null);
+	const nextKey = useRef(0);
 
-	const open = useCallback((input: MediaModalOpenState): void => {
-		setState(input);
+	const open = useCallback((state: MediaModalOpenState): void => {
+		const instance: MediaModalLaunch = {
+			key: ++nextKey.current,
+			state,
+			close: () =>
+				setLaunch((current) => (current === instance ? null : current)),
+		};
+		setLaunch(instance);
 	}, []);
 
-	const close = useCallback((): void => {
-		setState(null);
-	}, []);
-
-	return { state, open, close };
+	return { launch, open };
 }

@@ -5,7 +5,6 @@ import type { SeerrMediaDetails } from "@/providers/seerr/types";
 import type { SeerrRequestTarget } from "@/rpc/types";
 import Button from "@/shared/ui/primitives/button";
 import { SeerrSeasonRows } from "./seerr-season-rows";
-import { isSelectableSeerrSeason } from "./seerr-selection";
 
 export function SeerrRequestMainPane(props: {
 	target: SeerrRequestTarget | null;
@@ -38,9 +37,7 @@ export function SeerrRequestMainPane(props: {
 	const seasons = (details?.seasons ?? []).filter(
 		(season) => enableSpecialEpisodes || season.seasonNumber !== 0,
 	);
-	const hasSelectableSeasons = seasons.some((season) =>
-		isSelectableSeerrSeason(season),
-	);
+	const hasSelectableSeasons = seasons.some((season) => season.requestable);
 
 	return (
 		<div className="flex h-80 min-h-0 flex-col overflow-hidden pt-4 md:h-full">
@@ -106,8 +103,8 @@ export function SeerrRequestMainPane(props: {
 
 					{!isLoading && !errorMessage && !partialRequestsEnabled ? (
 						<div className="mt-3 rounded-xl border border-border-primary/55 bg-bg-secondary/35 p-4 text-sm text-text-secondary">
-							Seerr partial requests are disabled. This request covers the whole
-							series.
+							Seerr partial requests are disabled. Seerr will request all
+							eligible seasons, excluding specials.
 						</div>
 					) : null}
 				</>

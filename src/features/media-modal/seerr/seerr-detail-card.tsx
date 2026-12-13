@@ -27,6 +27,9 @@ function getStatusLabel(
 		case "processing": {
 			return "Requested";
 		}
+		case "failed": {
+			return "Request failed";
+		}
 		case "deleted": {
 			return "Deleted";
 		}
@@ -53,6 +56,7 @@ function getStatusTone(
 		case "pending":
 		case "processing":
 		case "partial":
+		case "failed":
 		case "deleted":
 		case "deleted-or-blocked": {
 			return "warning";

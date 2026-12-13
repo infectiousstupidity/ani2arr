@@ -13,7 +13,7 @@ Ani2arr is a WXT browser extension for AniList, AniChart, and MyAnimeList pages 
 - `boring-architecture` for boundary or data-flow changes.
 - `code-simplicity-review` for code, folder, architecture, and plan simplification.
 - `context7` for up to date dependency and API docs. Do not rely on your training data.
-- `small-code` for implementing or reviewing features, fixes, refactors, dependencies, or cleanup where over-engineering is a risk
+- `code-quality` for implementing or reviewing features, fixes, refactors, dependencies, or cleanup where over-engineering is a risk
 
 ## Working Method
 
@@ -34,6 +34,8 @@ Ani2arr is a WXT browser extension for AniList, AniChart, and MyAnimeList pages 
 ## Code Rules
 
 - Prefer KISS and YAGNI. Do not add speculative abstractions.
+- Prefer direct signatures and cohesive inputs. Never pack arguments into rest
+  tuples or invent parameter objects, wrappers or helpers solely to pass lint.
 - A concise purpose comment is acceptable where useful.
 - Do not require duplicated file-path comments or comments that restate obvious code.
 - Mark temporary compatibility code with `LEGACY:` and the removal condition.

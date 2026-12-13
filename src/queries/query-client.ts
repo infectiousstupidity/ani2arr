@@ -3,6 +3,19 @@
 
 import { QueryClient } from "@tanstack/react-query";
 
+const seerrRequestOrigins = new WeakMap<QueryClient, string>();
+
+export function getOrCreateSeerrRequestOrigin(
+	queryClient: QueryClient,
+): string {
+	let origin = seerrRequestOrigins.get(queryClient);
+	if (origin === undefined) {
+		origin = crypto.randomUUID();
+		seerrRequestOrigins.set(queryClient, origin);
+	}
+	return origin;
+}
+
 type ExtensionQueryClientOptions = {
 	staleTime?: number;
 	retry?: boolean | number;
