@@ -41,6 +41,24 @@ It is built for self-hosted media users who browse anime on AniList, AniChart, o
 * Stores settings locally in browser extension storage.
 * Does not include analytics, advertising, tracking SDKs, or a developer-operated backend.
 
+## Hide and select anime on AniList
+
+On [Browse anime](https://anilist.co/search/anime), hover or focus a card to hide it. Use **Undo hide** to reverse a hide. **Show hidden** temporarily reveals hidden cards without selecting them. To restore a title later, search by title or ID in **UI & Actions**. Hiding is local. It does not change your AniList account or your library.
+
+Choose **Select** to pick titles, or **Select loaded** to select the cards already loaded on this page. This does not fetch an entire season. New results stay unselected. Changing the search or leaving selection mode clears your selection.
+
+In review, narrow the selection by format or AniList season year. Multiple values within one filter match any of those values. When both filters are active, titles must match both. A title missing a required value is marked **Unverified** and left out. **Clear filters** keeps manual exclusions. Filters use local metadata, not a new AniList search.
+
+Review the matches and monitoring settings before adding. Two installments may create just one Sonarr series, which can include episodes from hidden titles. Existing entries are never edited. Radarr won't monitor collections, and immediate searches are off unless you opt in for this run. Only existing tags are supported.
+
+With a verified Seerr browser session and Seerr browse actions enabled, choose **Preview Seerr** instead of direct adds. Check the server, requester, movies and missing TV seasons before choosing **Request**. This requires Seerr 3.5.2 but neither Sonarr nor Radarr in the extension. API-key connections remain single-title only.
+
+The review groups saved matches and counts shared seasons once. If Seerr requires a whole series, include all missing seasons yourself or exclude that series. Resolve missing matches and season choices individually. Requests use standard quality and respect Seerr’s quota and approval settings. Approval does not mean the title is available.
+
+Keep the tab open for results. **Stop remaining** won’t undo a request in progress. If the run pauses, review the remaining items again. Check uncertain results in Seerr before starting another review. Closing the tab discards the report and never resumes requests automatically.
+
+On browsers without the Navigation API, confirm each addition separately using **Review remaining**. Keep the tab open. Stopping prevents further additions but cannot undo one already sent. If the result is uncertain, check the library before trying again.
+
 ## Supported providers
 
 | Provider | Purpose                                                                                                  |
@@ -222,7 +240,7 @@ For security issues, do not open a public issue. See [SECURITY.md](SECURITY.md).
 
 ## Privacy and permissions
 
-ani2arr stores configuration locally in browser extension storage, including provider URLs, Sonarr/Radarr API keys, an optional global Seerr API key, Seerr authentication mode, a minimal last-verified Seerr account summary, default add settings, UI preferences, manual mappings, manual Seerr targets, and cached metadata.
+ani2arr stores configuration locally in browser extension storage, including provider URLs, Sonarr/Radarr API keys, an optional global Seerr API key, Seerr authentication mode, a minimal last-verified Seerr account summary, default add settings, UI preferences, hidden AniList IDs and titles, manual mappings, manual Seerr targets, and cached metadata.
 
 In Seerr session mode, the browser manages the session cookie. ani2arr asks the
 browser to include applicable cookies when its background process calls the

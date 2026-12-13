@@ -129,6 +129,30 @@ describe("query invalidation", () => {
 		expect(unaffected.some((key) => isInvalidated(client, key))).toBe(false);
 	});
 
+	it("replaces pending first reads when reconciling a Seerr request", async () => {
+		const client = createClient();
+		const input = { mediaType: "tv" as const, tmdbId: tmdb(100) };
+		const late = Promise.withResolvers<string>();
+		const queryFn = vi
+			.fn(async () => "confirmed")
+			.mockReturnValueOnce(late.promise)
+			.mockReturnValueOnce(late.promise);
+		const keys = [
+			queryKeys.seerrMediaDetails(input),
+			queryKeys.seerrMediaStatus(
+				normalizeSeerrMediaStatusRequest({ ...input, seasons: [1] }),
+			),
+		];
+		const observers = keys.map((queryKey) =>
+			new QueryObserver(client, { queryKey, queryFn }).subscribe(() => {}),
+		);
+		const refresh = invalidateAfterSeerrRequest(client, input);
+		late.resolve("stale");
+		await refresh;
+		for (const key of keys) expect(client.getQueryData(key)).toBe("confirmed");
+		for (const unsubscribe of observers) unsubscribe();
+	});
+
 	it("invalidates every Seerr status scope and details for one media item", () => {
 		const client = createClient();
 		const statusKey = (

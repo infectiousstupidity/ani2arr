@@ -17,6 +17,7 @@ import {
 	sameSeerrConnection,
 } from "@/providers/settings/provider-connection.validation";
 import type { Provider, ProviderCredentials } from "@/providers/types";
+import { resetHiddenAnime } from "./hidden-anime";
 import { normalizeProviderConnectionInput } from "./provider-config";
 import {
 	getSeerrConnection,
@@ -486,6 +487,7 @@ export function resetAllSettingsSnapshot(): Promise<ExtensionOptions> {
 		const previous = await getExtensionOptionsSnapshot();
 		await writePublicOptions(createDefaultPublicOptions());
 		await writeConnectionState(createDefaultPrivateConnections());
+		await resetHiddenAnime();
 		await removeLegacyConnectionStorage();
 		return previous;
 	});

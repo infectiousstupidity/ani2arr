@@ -34,7 +34,7 @@ describe("Seerr season selection helpers", () => {
 					season(3, "unknown"),
 				],
 			}),
-		).toEqual([1, 2]);
+		).toEqual([2]);
 	});
 
 	it("preselects nothing when no season evidence exists", () => {
@@ -55,7 +55,7 @@ describe("Seerr season selection helpers", () => {
 				season(2, "deleted"),
 				season(3, "available"),
 			]),
-		).toEqual([0, 1, 2]);
+		).toEqual([0, 2]);
 	});
 
 	it("summarizes availability counts from Seerr season rows", () => {

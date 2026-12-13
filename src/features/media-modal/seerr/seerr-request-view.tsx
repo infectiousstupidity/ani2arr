@@ -31,7 +31,6 @@ import {
 	getRequestableSeasonNumbers,
 	getSeerrDetailsSeasonKey,
 	getSeerrTargetSeasonKey,
-	isSelectableSeerrSeason,
 	type SeerrSeasonDraft,
 	toggleSeasonSelection,
 } from "./seerr-selection";
@@ -71,9 +70,13 @@ function getSeerrRequestFeedback(input: {
 function isTvRequestableStatus(status: SeerrMediaStatus | undefined): boolean {
 	if (status === undefined) return false;
 
-	return !["available", "pending", "processing", "deleted-or-blocked"].includes(
-		status,
-	);
+	return ![
+		"available",
+		"pending",
+		"processing",
+		"failed",
+		"deleted-or-blocked",
+	].includes(status);
 }
 
 function getRequestInput(input: {
@@ -311,7 +314,7 @@ export function SeerrRequestView(props: {
 		const season = details?.seasons?.find(
 			(candidate) => candidate.seasonNumber === seasonNumber,
 		);
-		if (!season || !isSelectableSeerrSeason(season)) return;
+		if (!season?.requestable) return;
 		if (seasonNumber === 0 && publicSettings?.enableSpecialEpisodes !== true) {
 			return;
 		}

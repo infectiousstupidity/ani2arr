@@ -196,6 +196,8 @@ function targetsEqual(
 		if (
 			!other ||
 			target.key !== other.key ||
+			target.parsed.resultGrid !== other.parsed.resultGrid ||
+			target.parsed.layoutItem !== other.parsed.layoutItem ||
 			target.container !== other.container
 		) {
 			return false;
@@ -325,10 +327,7 @@ function createBrowseCardTargetStore(
 					nextTargets,
 				});
 
-				if (targetsEqual(currentTargets, nextTargets)) {
-					currentTargets = nextTargets;
-					return;
-				}
+				if (targetsEqual(currentTargets, nextTargets)) return;
 
 				currentTargets = nextTargets;
 				onStoreChange();

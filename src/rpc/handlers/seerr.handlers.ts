@@ -139,7 +139,7 @@ export const seerrHandlers = {
 						seasons: requireSeerrSeasons(tvInput.seasons),
 					};
 		const connection = await requireSeerrConnection();
-		const request = await seerrClient.requestMedia(
+		const { id, status, seasons } = await seerrClient.requestMedia(
 			buildSeerrRequestPayload(validated),
 			connection,
 		);
@@ -154,7 +154,13 @@ export const seerrHandlers = {
 				"Failed to notify other contexts of a successful Seerr request.",
 			);
 		}
-		return request;
+		return {
+			id,
+			status,
+			...(seasons?.length
+				? { seasons: seasons.map((season) => season.seasonNumber) }
+				: {}),
+		};
 	},
 
 	async getSeerrMediaStatus(input: GetSeerrMediaStatusInput) {

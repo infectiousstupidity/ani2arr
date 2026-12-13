@@ -90,7 +90,7 @@ export async function addRadarrMovie(
 	return deps.client.addMovie(payload, input.credentials);
 }
 
-async function resolveRadarrAddPayload(input: {
+export async function resolveRadarrAddPayload(input: {
 	client: RadarrClient;
 	credentials: ProviderCredentials;
 	defaults: RadarrFormState;

@@ -8,7 +8,7 @@ import {
 	resolveAnimeTargetRoute,
 	resolveRouteForAnimeFormat,
 	type AnimeTargetRoute,
-} from "@/content/target-provider";
+} from "@/rpc/target-provider";
 import {
 	sourceIdentityKey,
 	type SourceIdentity,

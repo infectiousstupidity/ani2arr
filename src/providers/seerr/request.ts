@@ -28,6 +28,7 @@ const SEERR_STATUS_DELETED = 7;
 
 const SEERR_REQUEST_PENDING = 1;
 const SEERR_REQUEST_APPROVED = 2;
+const SEERR_REQUEST_FAILED = 4;
 
 export function buildSeerrRequestPayload(
 	input: SeerrRequestInput,
@@ -106,32 +107,33 @@ function normalizeSeasons(seasons: readonly number[]): number[] {
 		.toSorted((a, b) => a - b);
 }
 
-function hasActiveRequestForSeason(
+// Failed delivery can leave a season child approved and the library status unknown.
+// For standard requests, use the parent request state until the library catches up.
+function requestStatus(
 	mediaInfo: object,
-	seasonNumber: number,
-): boolean {
+	seasonNumber?: number,
+): SeerrMediaStatus | undefined {
 	const requests = (mediaInfo as { requests?: unknown }).requests;
-	if (!Array.isArray(requests)) return false;
-
-	return requests.some((request) => {
-		if (!request || typeof request !== "object") return false;
-
-		const status = (request as { status?: unknown }).status;
-		if (status !== SEERR_REQUEST_PENDING && status !== SEERR_REQUEST_APPROVED) {
-			return false;
-		}
-
-		const seasons = (request as { seasons?: unknown }).seasons;
-		if (!Array.isArray(seasons)) return false;
-
-		return seasons.some((season) => {
-			if (!season || typeof season !== "object") return false;
-
-			return (
-				(season as { seasonNumber?: unknown }).seasonNumber === seasonNumber
-			);
-		});
-	});
+	if (!Array.isArray(requests)) return;
+	let failed = false;
+	for (const request of requests) {
+		if (!isRecord(request) || request.is4k === true) continue;
+		if (
+			seasonNumber !== undefined &&
+			(!Array.isArray(request.seasons) ||
+				!request.seasons.some(
+					(s) => isRecord(s) && s.seasonNumber === seasonNumber,
+				))
+		)
+			continue;
+		if (
+			request.status === SEERR_REQUEST_PENDING ||
+			request.status === SEERR_REQUEST_APPROVED
+		)
+			return "pending";
+		if (request.status === SEERR_REQUEST_FAILED) failed = true;
+	}
+	return failed ? "failed" : undefined;
 }
 
 function readSeerrTvSeasonStatuses(
@@ -202,8 +204,10 @@ function readSeerrTvSeasonStatus(
 			continue;
 		}
 
-		if (hasActiveRequestForSeason(mediaInfo, seasonNumber)) {
-			statuses.push("pending");
+		const requested = requestStatus(mediaInfo, seasonNumber);
+		if (requested === "failed") return "failed";
+		if (requested) {
+			statuses.push(requested);
 			continue;
 		}
 
@@ -217,7 +221,7 @@ function readSeerrTvSeasonStatus(
 	if (statuses.every((status) => status === "available")) return "available";
 
 	if (statuses.some((status) => ["available", "partial"].includes(status))) {
-		return targetSeasons.length === 1 ? "available" : "partial";
+		return "partial";
 	}
 
 	if (statuses.includes("processing")) return "processing";
@@ -239,6 +243,12 @@ export function readSeerrMediaStatus(
 	}
 
 	const status = readSeerrStatus((mediaInfo as { status?: unknown }).status);
+	if (
+		input?.mediaType === "movie" &&
+		status !== "available" &&
+		requestStatus(mediaInfo) === "failed"
+	)
+		return { target: "failed", overall: "failed" };
 	const seasonStatus = readSeerrTvSeasonStatuses(value, mediaInfo);
 	const overall =
 		input?.mediaType === "tv"
@@ -298,25 +308,29 @@ export function projectSeerrMedia(value: unknown) {
 
 	const mediaInfo = isRecord(value.mediaInfo) ? value.mediaInfo : null;
 	const requests = Array.isArray(mediaInfo?.requests)
-		? mediaInfo.requests.filter(isRecord).flatMap(({ status, seasons }) => {
-				if (
-					(status !== SEERR_REQUEST_PENDING &&
-						status !== SEERR_REQUEST_APPROVED) ||
-					!Array.isArray(seasons)
-				)
-					return [];
+		? mediaInfo.requests
+				.filter(isRecord)
+				.flatMap(({ status, seasons, is4k }) => {
+					if (
+						is4k === true ||
+						(status !== SEERR_REQUEST_PENDING &&
+							status !== SEERR_REQUEST_FAILED &&
+							status !== SEERR_REQUEST_APPROVED) ||
+						!Array.isArray(seasons)
+					)
+						return [];
 
-				return [
-					{
-						status,
-						seasons: seasons
-							.filter(isRecord)
-							.flatMap(({ seasonNumber }) =>
-								typeof seasonNumber === "number" ? [{ seasonNumber }] : [],
-							),
-					},
-				];
-			})
+					return [
+						{
+							status,
+							seasons: seasons
+								.filter(isRecord)
+								.flatMap(({ seasonNumber }) =>
+									typeof seasonNumber === "number" ? [{ seasonNumber }] : [],
+								),
+						},
+					];
+				})
 		: undefined;
 
 	return {
@@ -511,6 +525,11 @@ function readSeerrSeasons(value: Record<string, unknown>): SeerrSeasonStatus[] {
 	return [...seasonRows.values()]
 		.map((season) => readSeerrSeason(season))
 		.filter((season): season is SeerrSeasonStatus => season !== null)
+		.map((season) => {
+			if (!season.requestable) return season;
+			const status = requestStatus(mediaInfo, season.seasonNumber);
+			return status ? { ...season, status, requestable: false } : season;
+		})
 		.toSorted((left, right) => left.seasonNumber - right.seasonNumber);
 }
 

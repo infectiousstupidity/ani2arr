@@ -7,7 +7,10 @@ import { QueryClientProvider } from "@tanstack/react-query";
 import * as Tooltip from "@radix-ui/react-tooltip";
 import { ExtensionErrorBoundary } from "@/shared/ui/feedback/extension-error-boundary";
 import { createContentEntrypointShell } from "@/content/core/create-content-script-shell";
-import { BrowseOverlays } from "@/content/browse/browse-overlays";
+import {
+	BrowseOverlays,
+	type BrowseOverlaysProps,
+} from "@/content/browse/browse-overlays";
 import { createExtensionQueryClient } from "@/queries/query-client";
 import { queryKeys } from "@/queries/query-keys";
 import {
@@ -27,6 +30,9 @@ const LIGHT_DOM_STYLE_ATTRIBUTE = "data-a2a-browse-light-dom";
 
 export interface BrowseEntrypointShellOptions {
 	adapter: BrowseAdapter;
+	Overlays?: React.ComponentType<
+		BrowseOverlaysProps & { url: string; navigation: AbortSignal }
+	>;
 	uiName: string;
 	lightDomStylesText: string;
 	isEligible: (input: {
@@ -83,9 +89,50 @@ export const createBrowseEntrypointShell = (
 			}
 		};
 
-		const mount = async (publicOptions: PublicOptions) => {
+		const Overlays = options.Overlays ?? BrowseOverlays;
+		let navigation = new AbortController();
+		let revision = 0;
+		// Latch departures synchronously, even when reconciliation coalesces A -> B -> A.
+		if (options.Overlays) {
+			let context = location.pathname + location.search;
+			ctx.addEventListener(
+				globalThis.window,
+				"wxt:locationchange",
+				(event: Event) => {
+					const url = (event as Event & { newUrl?: URL }).newUrl ?? location;
+					const next = url.pathname + url.search;
+					if (next === context) return;
+					context = next;
+					navigation.abort();
+					navigation = new AbortController();
+					revision++;
+				},
+			);
+		}
+		const render = (url: string) => {
+			if (!root || !portalContainer) return;
+			root.render(
+				<React.StrictMode>
+					<ExtensionErrorBoundary scope="browse-overlays">
+						<QueryClientProvider client={queryClient}>
+							<Tooltip.Provider>
+								<Overlays
+									key={revision}
+									navigation={navigation.signal}
+									url={url}
+									adapter={options.adapter}
+									portalContainer={portalContainer}
+								/>
+							</Tooltip.Provider>
+						</QueryClientProvider>
+					</ExtensionErrorBoundary>
+				</React.StrictMode>,
+			);
+		};
+		let portalContainer: HTMLElement | null = null;
+		const mount = async (publicOptions: PublicOptions, url: string) => {
 			queryClient.setQueryData(queryKeys.publicOptions(), publicOptions);
-			if (ui) return;
+			if (ui) return render(url);
 
 			ensureLightDomStyles();
 
@@ -95,26 +142,14 @@ export const createBrowseEntrypointShell = (
 				position: "inline",
 				anchor: "body",
 				onMount: (container: HTMLElement) => {
-					const portalContainer = container;
+					portalContainer = container;
 					root = createRoot(container);
-					root.render(
-						<React.StrictMode>
-							<ExtensionErrorBoundary scope="browse-overlays">
-								<QueryClientProvider client={queryClient}>
-									<Tooltip.Provider>
-										<BrowseOverlays
-											adapter={options.adapter}
-											portalContainer={portalContainer}
-										/>
-									</Tooltip.Provider>
-								</QueryClientProvider>
-							</ExtensionErrorBoundary>
-						</React.StrictMode>,
-					);
+					render(url);
 					return root;
 				},
 				onRemove: (maybeRoot?: Root) => {
 					(maybeRoot ?? root)?.unmount();
+					portalContainer = null;
 					root = null;
 				},
 			});
@@ -139,8 +174,8 @@ export const createBrowseEntrypointShell = (
 		const main = createContentEntrypointShell({
 			isEligible: ({ url, publicOptions }) =>
 				options.isEligible({ url, publicOptions }),
-			mount: async ({ publicOptions }) => {
-				await mount(publicOptions);
+			mount: async ({ publicOptions, url }) => {
+				await mount(publicOptions, url);
 			},
 			remove,
 		});

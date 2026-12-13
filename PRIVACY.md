@@ -3,7 +3,7 @@
 
 # ani2arr Privacy Policy
 
-Last updated: November 23, 2026
+Last updated: December 12, 2026
 
 ## Summary
 
@@ -27,10 +27,17 @@ ani2arr stores the following data in the browser's local extension storage on th
 - Sonarr and Radarr default add settings selected by the user
 - UI preferences, mapping overrides, and manual Seerr targets created by the
   user
+- The AniList ID and a short last-known title for each anime the user hides
+  in AniList search
 - Cached AniList, MyAnimeList, and mapping metadata used to reduce repeated
   lookups
 
 This data is not sent to the developer.
+
+The hidden list stays in this browser. Hiding a title does not change any
+AniList list or provider library. Clearing caches or changing connections
+keeps hidden titles. Restore individual titles under **UI & Actions → Hidden
+anime** or clear the list with **Advanced → Reset all settings**.
 
 In Seerr session mode, the browser stores and manages the Seerr session cookie.
 ani2arr does not collect or store Seerr, Plex, Jellyfin, or Emby passwords. It
