@@ -56,6 +56,18 @@ opengrep scan --strict --error --disable-nosem --no-rewrite-rule-ids \
   --config "$rules/javascript/lang/security/audit/prototype-pollution/prototype-pollution-assignment.yaml" \
   --config "$rules/javascript/lang/security/audit/prototype-pollution/prototype-pollution-loop.yaml" \
   --config "$rules/javascript/lang/security/insecure-object-assign.yaml" \
+  --config "$rules/html/security/audit/missing-integrity.yaml" \
+  --config "$rules/html/security/plaintext-http-link.yaml" \
+  --config "$rules/yaml/github-actions/security/allowed-unsecure-commands.yaml" \
+  --config "$rules/yaml/github-actions/security/curl-eval.yaml" \
+  --config "$rules/yaml/github-actions/security/gha-curl-pipe-shell.yaml" \
+  --config "$rules/yaml/github-actions/security/gha-workflow-env-secret.yaml" \
+  --config "$rules/yaml/github-actions/security/github-actions-mutable-action-tag.yaml" \
+  --config "$rules/yaml/github-actions/security/github-script-injection.yaml" \
+  --config "$rules/yaml/github-actions/security/pull-request-target-code-checkout.yaml" \
+  --config "$rules/yaml/github-actions/security/run-shell-injection.yaml" \
+  --config "$rules/yaml/github-actions/security/secrets-inherit.yaml" \
+  --config "$rules/yaml/github-actions/security/workflow-run-target-code-checkout.yaml" \
   --config "$rules/generic/unicode/security/bidi.yml" \
   --exclude node_modules --exclude dist --exclude .git .
 # The HTML template construction rule also flags intentional, fixed test markup.
@@ -70,8 +82,10 @@ opengrep scan --strict --error --disable-nosem --no-rewrite-rule-ids \
 node --input-type=module - "$report" "$template_report" <<'JS'
 import { readFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
-const source = execFileSync('git', ['ls-files', '-z', 'src'], { encoding: 'utf8' })
-  .split('\0').filter(path => /\.[jt]sx?$/.test(path));
+const tracked = execFileSync('git', ['ls-files', '-z', 'src', '.github/workflows'], { encoding: 'utf8' })
+  .split('\0');
+const source = tracked.filter(path => path.startsWith('src/') && /\.[jt]sx?$/.test(path));
+const additional = tracked.filter(path => /\.html$/.test(path) || /^\.github\/workflows\/.*\.ya?ml$/.test(path));
 if (!source.length) throw new Error('No tracked application source');
 const fixturePaths = new Set(["src/content/myanimelist/anime-page/layout.test.ts","src/content/myanimelist/browse/adapter.test.ts"]);
 for (const [index, file] of process.argv.slice(2).entries()) {
@@ -81,7 +95,7 @@ for (const [index, file] of process.argv.slice(2).entries()) {
     throw new Error('Opengrep reported findings, errors or invalid output; see diagnostics above.');
   }
   const scanned = new Set(paths.scanned);
-  const expected = index === 0 ? source : source.filter(path => !fixturePaths.has(path));
+  const expected = index === 0 ? [...source, ...additional] : source.filter(path => !fixturePaths.has(path));
   if (expected.some(path => !scanned.has(path))) {
     throw new Error('Opengrep did not scan all expected tracked application source.');
   }
@@ -109,7 +123,44 @@ const root = config.match(/^rules=(https:\/\/raw\.githubusercontent\.com\/semgre
 if (!root) throw new Error('Missing pinned rule source');
 const rules = [...config.matchAll(/--config "\$rules\/([^"]+)"/g)].map(match => match[1]);
 if (!rules.length || new Set(rules).size !== rules.length) throw new Error('Missing or duplicate rule paths');
-const fixtureManifest = [["javascript/browser/security/dom-based-xss.yaml",["javascript/browser/security/dom-based-xss.js"]],["javascript/browser/security/insecure-innerhtml.yaml",["javascript/browser/security/insecure-innerhtml.js"]],["javascript/browser/security/wildcard-postmessage-configuration.yaml",["javascript/browser/security/wildcard-postmessage-configuration.js"]],["javascript/browser/security/raw-html-concat.yaml",["javascript/browser/security/raw-html-concat.js"]],["typescript/react/security/audit/react-dangerouslysetinnerhtml.yaml",["typescript/react/security/audit/react-dangerouslysetinnerhtml.jsx","typescript/react/security/audit/react-dangerouslysetinnerhtml.tsx"]],["typescript/react/security/react-markdown-insecure-html.yaml",["typescript/react/security/react-markdown-insecure-html.jsx","typescript/react/security/react-markdown-insecure-html.tsx"]],["javascript/lang/security/audit/dangerous-spawn-shell.yaml",["javascript/lang/security/audit/dangerous-spawn-shell.js"]],["bash/curl/security/curl-pipe-bash.yaml",["bash/curl/security/curl-pipe-bash.bash"]],["javascript/browser/security/eval-detected.yaml",["javascript/browser/security/eval-detected.js"]],["javascript/browser/security/insecure-document-method.yaml",["javascript/browser/security/insecure-document-method.js"]],["javascript/browser/security/insufficient-postmessage-origin-validation.yaml",["javascript/browser/security/insufficient-postmessage-origin-validation.js"]],["javascript/browser/security/open-redirect.yaml",["javascript/browser/security/open-redirect.js"]],["javascript/browser/security/open-redirect-from-function.yaml",["javascript/browser/security/open-redirect-from-function.js"]],["javascript/browser/security/raw-html-join.yaml",["javascript/browser/security/raw-html-join.js"]],["javascript/lang/security/detect-eval-with-expression.yaml",["javascript/lang/security/detect-eval-with-expression.js"]],["typescript/react/security/audit/react-href-var.yaml",["typescript/react/security/audit/react-href-var.jsx","typescript/react/security/audit/react-href-var.tsx"]],["javascript/lang/security/audit/detect-non-literal-regexp.yaml",["javascript/lang/security/audit/detect-non-literal-regexp.js"]],["javascript/lang/security/audit/detect-redos.yaml",["javascript/lang/security/audit/detect-redos.js"]],["javascript/lang/security/audit/incomplete-sanitization.yaml",["javascript/lang/security/audit/incomplete-sanitization.js"]],["javascript/lang/security/audit/prototype-pollution/prototype-pollution-assignment.yaml",["javascript/lang/security/audit/prototype-pollution/prototype-pollution-assignment.js"]],["javascript/lang/security/audit/prototype-pollution/prototype-pollution-loop.yaml",["javascript/lang/security/audit/prototype-pollution/prototype-pollution-loop.js"]],["javascript/lang/security/insecure-object-assign.yaml",["javascript/lang/security/insecure-object-assign.js"]],["generic/unicode/security/bidi.yml",["generic/unicode/security/bidi.py"]],["javascript/lang/security/html-in-template-string.yaml",["javascript/lang/security/html-in-template-string.js"]]];
+const fixtureManifest = [
+  ["javascript/browser/security/dom-based-xss.yaml",["javascript/browser/security/dom-based-xss.js"]],
+  ["javascript/browser/security/insecure-innerhtml.yaml",["javascript/browser/security/insecure-innerhtml.js"]],
+  ["javascript/browser/security/wildcard-postmessage-configuration.yaml",["javascript/browser/security/wildcard-postmessage-configuration.js"]],
+  ["javascript/browser/security/raw-html-concat.yaml",["javascript/browser/security/raw-html-concat.js"]],
+  ["typescript/react/security/audit/react-dangerouslysetinnerhtml.yaml",["typescript/react/security/audit/react-dangerouslysetinnerhtml.jsx","typescript/react/security/audit/react-dangerouslysetinnerhtml.tsx"]],
+  ["typescript/react/security/react-markdown-insecure-html.yaml",["typescript/react/security/react-markdown-insecure-html.jsx","typescript/react/security/react-markdown-insecure-html.tsx"]],
+  ["javascript/lang/security/audit/dangerous-spawn-shell.yaml",["javascript/lang/security/audit/dangerous-spawn-shell.js"]],
+  ["bash/curl/security/curl-pipe-bash.yaml",["bash/curl/security/curl-pipe-bash.bash"]],
+  ["javascript/browser/security/eval-detected.yaml",["javascript/browser/security/eval-detected.js"]],
+  ["javascript/browser/security/insecure-document-method.yaml",["javascript/browser/security/insecure-document-method.js"]],
+  ["javascript/browser/security/insufficient-postmessage-origin-validation.yaml",["javascript/browser/security/insufficient-postmessage-origin-validation.js"]],
+  ["javascript/browser/security/open-redirect.yaml",["javascript/browser/security/open-redirect.js"]],
+  ["javascript/browser/security/open-redirect-from-function.yaml",["javascript/browser/security/open-redirect-from-function.js"]],
+  ["javascript/browser/security/raw-html-join.yaml",["javascript/browser/security/raw-html-join.js"]],
+  ["javascript/lang/security/detect-eval-with-expression.yaml",["javascript/lang/security/detect-eval-with-expression.js"]],
+  ["typescript/react/security/audit/react-href-var.yaml",["typescript/react/security/audit/react-href-var.jsx","typescript/react/security/audit/react-href-var.tsx"]],
+  ["javascript/lang/security/audit/detect-non-literal-regexp.yaml",["javascript/lang/security/audit/detect-non-literal-regexp.js"]],
+  ["javascript/lang/security/audit/detect-redos.yaml",["javascript/lang/security/audit/detect-redos.js"]],
+  ["javascript/lang/security/audit/incomplete-sanitization.yaml",["javascript/lang/security/audit/incomplete-sanitization.js"]],
+  ["javascript/lang/security/audit/prototype-pollution/prototype-pollution-assignment.yaml",["javascript/lang/security/audit/prototype-pollution/prototype-pollution-assignment.js"]],
+  ["javascript/lang/security/audit/prototype-pollution/prototype-pollution-loop.yaml",["javascript/lang/security/audit/prototype-pollution/prototype-pollution-loop.js"]],
+  ["javascript/lang/security/insecure-object-assign.yaml",["javascript/lang/security/insecure-object-assign.js"]],
+  ["html/security/audit/missing-integrity.yaml",["html/security/audit/missing-integrity.html"]],
+  ["html/security/plaintext-http-link.yaml",["html/security/plaintext-http-link.html"]],
+  ["yaml/github-actions/security/allowed-unsecure-commands.yaml",["yaml/github-actions/security/allowed-unsecure-commands.test.yaml"]],
+  ["yaml/github-actions/security/curl-eval.yaml",["yaml/github-actions/security/curl-eval.test.yaml"]],
+  ["yaml/github-actions/security/gha-curl-pipe-shell.yaml",["yaml/github-actions/security/gha-curl-pipe-shell.test.yaml"]],
+  ["yaml/github-actions/security/gha-workflow-env-secret.yaml",["yaml/github-actions/security/gha-workflow-env-secret.test.yaml"]],
+  ["yaml/github-actions/security/github-actions-mutable-action-tag.yaml",["yaml/github-actions/security/github-actions-mutable-action-tag.test.yaml"]],
+  ["yaml/github-actions/security/github-script-injection.yaml",["yaml/github-actions/security/github-script-injection.test.yaml"]],
+  ["yaml/github-actions/security/pull-request-target-code-checkout.yaml",["yaml/github-actions/security/pull-request-target-code-checkout.test.yaml"]],
+  ["yaml/github-actions/security/run-shell-injection.yaml",["yaml/github-actions/security/run-shell-injection.test.yaml"]],
+  ["yaml/github-actions/security/secrets-inherit.yaml",["yaml/github-actions/security/secrets-inherit.test.yaml"]],
+  ["yaml/github-actions/security/workflow-run-target-code-checkout.yaml",["yaml/github-actions/security/workflow-run-target-code-checkout.test.yaml"]],
+  ["generic/unicode/security/bidi.yml",["generic/unicode/security/bidi.py"]],
+  ["javascript/lang/security/html-in-template-string.yaml",["javascript/lang/security/html-in-template-string.js"]],
+];
 if (JSON.stringify(rules) !== JSON.stringify(fixtureManifest.map(([rule]) => rule))) {
   throw new Error('Rule fixture inventory must match configured rules');
 }
