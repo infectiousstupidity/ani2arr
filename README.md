@@ -276,14 +276,23 @@ This project uses pnpm, WXT, React, TypeScript, Tailwind CSS, and Vitest.
 
 ### Requirements
 
-* Node.js 26.13.1 (pinned in `mise.toml`)
-* pnpm 12.21.0 (pinned in `package.json`)
+Install the tools defined in `mise.toml` using mise. In a shell where mise is
+not activated, run commands through `mise exec --`.
+
+```sh
+mise install
+mise exec -- pnpm install --frozen-lockfile
+mise exec -- prek install --hook-command 'mise exec -- prek'
+```
+
+See [commit instructions](.github/commit-instructions.md) when migrating from
+Husky. Direct npm dependencies use caret ranges; the lockfile records the
+reviewed resolutions. Compatible updates remain subject to the seven-day
+release-age policy and review.
 
 ### Commands
 
 ```powershell
-pnpm install
-
 pnpm run dev
 pnpm run dev:chrome
 
@@ -305,8 +314,9 @@ pnpm run zip:all
 ```
 
 `pnpm lint` runs Oxlint on `src`. Use `pnpm lint:target <files>` for selected
-files. The pre-commit hook runs `oxlint --fix` on staged source TS/TSX.
-Run `pnpm install` first: `wxt prepare` generates the auto-import globals
+files. Prek checks staged source with Oxlint and checks formatting with Oxfmt
+without rewriting files. It also scans staged changes for secrets.
+Run the frozen install first: `wxt prepare` generates the auto-import globals
 used by `oxlint.config.mjs`. Keep `pnpm compile` for type checking.
 
 `pnpm format` applies Oxfmt to source, tests, perf harnesses, scripts, and

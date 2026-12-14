@@ -20,40 +20,75 @@ concurrency:
 
 jobs:
   validate:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
 
     steps:
       - name: Check out repo
-        uses: actions/checkout@v7 # nosemgrep: yaml.github-actions.security.github-actions-mutable-action-tag.github-actions-mutable-action-tag - Dependabot-managed action tags are accepted for this solo repo.
-
-      - name: Set up pnpm
-        uses: pnpm/action-setup@v6 # nosemgrep: yaml.github-actions.security.github-actions-mutable-action-tag.github-actions-mutable-action-tag - Dependabot-managed action tags are accepted for this solo repo.
-
-      - name: Set up Node.js
-        uses: actions/setup-node@v7 # nosemgrep: yaml.github-actions.security.github-actions-mutable-action-tag.github-actions-mutable-action-tag - Dependabot-managed action tags are accepted for this solo repo.
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          node-version: 26.13.1
-          cache: pnpm
+          fetch-depth: 0
+          persist-credentials: false
 
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile --strict-peer-dependencies
+      - name: Verify checked revision
+        run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git rev-parse --is-shallow-repository)" = false
+
+      - name: Provision mise
+        uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
+        with:
+          version: "2026.12.2"
+          install: false
+          cache: false
+          persist_github_token: false
+
+      - name: Install pinned tools
+        run: |
+          mise trust mise.toml
+          mise install
+          mise exec -- node --version
+          mise exec -- pnpm --version
+
+      - name: Check workflows
+        run: mise run lint-workflows
+
+      - name: Scan committed history with Betterleaks
+        run: mise run security-secrets
+
+      - name: Scan source with candidate Opengrep rules
+        run: mise run security-source
+
+      - name: Qualify maintained source rule fixtures
+        run: mise run security-source:qualify
+
+      - name: Frozen dependency install
+        run: |
+          mise exec -- pnpm install --frozen-lockfile
+          git diff --exit-code HEAD -- pnpm-lock.yaml
 
       - name: Validate
-        run: pnpm run validate
+        run: mise exec -- pnpm run validate
 
+      - name: Verify unchanged lockfile
+        if: always()
+        run: git diff --exit-code HEAD -- pnpm-lock.yaml
+
+  # Retain the existing checks until replacement coverage is qualified.
   gitleaks:
     name: Gitleaks
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
 
     steps:
       - name: Check out repo
-        uses: actions/checkout@v7 # nosemgrep: yaml.github-actions.security.github-actions-mutable-action-tag.github-actions-mutable-action-tag - Dependabot-managed action tags are accepted for this solo repo.
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
           persist-credentials: false
 
       - name: Scan secrets
-        uses: gitleaks/gitleaks-action@v3 # nosemgrep: yaml.github-actions.security.github-actions-mutable-action-tag.github-actions-mutable-action-tag - Dependabot-managed action tags are accepted for this solo repo.
+        uses: gitleaks/gitleaks-action@e0c47f4f8be36e29cdc102c57e68cb5cbf0e8d1e # v3
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GITLEAKS_ENABLE_COMMENTS: false
@@ -61,15 +96,29 @@ jobs:
 
   semgrep:
     name: Semgrep
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
     container:
-      image: semgrep/semgrep:latest
+      image: semgrep/semgrep@sha256:6b9720fe4840fd9469f9189ce61a8cfa5ff6200c786e7ef5a822c3ec58f880c8
 
     steps:
       - name: Check out repo
-        uses: actions/checkout@v7 # nosemgrep: yaml.github-actions.security.github-actions-mutable-action-tag.github-actions-mutable-action-tag - Dependabot-managed action tags are accepted for this solo repo.
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
       - name: Scan source
-        run: semgrep scan --config p/default --error
+        run: |
+          report=$(mktemp)
+          trap 'rm -f "$report"' EXIT
+          semgrep scan --config p/default --error --time --json-output "$report"
+          python3 - "$report" <<'PY'
+          import json, sys
+          report = json.load(open(sys.argv[1]))
+          timing = report.get("time") or {}
+          rules = timing.get("rules") or []
+          ids = sorted({rule.get("id") if isinstance(rule, dict) else rule for rule in rules if isinstance(rule, (dict, str))} - {None})
+          print("Baseline rule inventory count:", len(ids))
+          for rule in ids:
+              print("Baseline rule:", rule)
+          PY

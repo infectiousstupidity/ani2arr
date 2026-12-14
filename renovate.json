@@ -1,0 +1,51 @@
+{
+	"$schema": "https://docs.renovatebot.com/renovate-schema.json",
+	"extends": ["schedule:weekly", "group:allNonMajor"],
+	"timezone": "UTC",
+	"updateNotScheduled": false,
+	"minimumReleaseAge": "7 days",
+	"minimumReleaseAgeBehaviour": "timestamp-required",
+	"internalChecksFilter": "strict",
+	"vulnerabilityAlerts": {
+		"automerge": false
+	},
+	"toolSettings": {
+		"pnpmMinimumReleaseAgeExcludeSecurityUpdates": true
+	},
+	"semanticCommits": "disabled",
+	"commitMessagePrefix": "deps:",
+	"commitMessageAction": "update",
+	"automerge": false,
+	"ignoreUnstable": true,
+	"separateMajorMinor": true,
+	"packageRules": [
+		{
+			"matchManagers": ["npm"],
+			"minimumReleaseAge": "7 days",
+			"matchFileNames": ["package.json"],
+			"matchDepTypes": [
+				"dependencies",
+				"devDependencies",
+				"optionalDependencies"
+			],
+			"rangeStrategy": "bump"
+		},
+		{
+			"matchManagers": ["mise"],
+			"minimumReleaseAge": "7 days",
+			"matchDepTypes": ["tools"],
+			"matchPackageNames": ["pnpm"],
+			"groupName": "pnpm",
+			"groupSlug": "pnpm"
+		},
+		{
+			"matchManagers": ["github-actions"],
+			"minimumReleaseAge": "7 days",
+			"pinDigests": true
+		}
+	],
+	"lockFileMaintenance": {
+		"enabled": true,
+		"schedule": ["before 4am on monday"]
+	}
+}

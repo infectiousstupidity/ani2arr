@@ -1,6 +1,11 @@
 # Workspace-level pnpm settings for dependency resolution and install targets.
 # pnpm-workspace.yaml
 enableGlobalVirtualStore: false
+saveExact: false
+savePrefix: "^"
+minimumReleaseAge: 10080
+verifyDepsBeforeRun: error
+strictPeerDependencies: true
 overrides:
   node-notifier@10.0.1>uuid: 11.1.1
   wxt@0.20.27>esbuild: ^0.28.1

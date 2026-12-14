@@ -1,0 +1,72 @@
+default_install_hook_types = ["pre-commit", "commit-msg"]
+
+[[repos]]
+repo = "local"
+
+[[repos.hooks]]
+id = "betterleaks"
+name = "Scan staged changes for secrets"
+entry = "betterleaks git --staged --no-banner --redact --validation=false --ignore-gitleaks-allow --verbose"
+language = "system"
+stages = ["pre-commit"]
+pass_filenames = false
+always_run = true
+
+[[repos.hooks]]
+id = "lint"
+name = "Oxlint staged source"
+entry = "pnpm exec oxlint -c oxlint.config.mjs"
+language = "system"
+stages = ["pre-commit"]
+files = '^src/.*\.(ts|tsx)$'
+
+[[repos.hooks]]
+id = "format-check"
+name = "Oxfmt staged files (check only)"
+entry = "pnpm exec oxfmt --check"
+language = "system"
+stages = ["pre-commit"]
+files = '^(?:(?:src|perf|scripts)/.*|[^/]+)\.(?:ts|tsx|js|mjs|css|html|json|yml|yaml)$|^\.oxfmtrc\.json$'
+exclude = '^pnpm-lock\.yaml$'
+
+[[repos.hooks]]
+id = "jactionlint"
+name = "Check GitHub Actions workflows"
+entry = "mise run lint-workflows"
+language = "system"
+stages = ["pre-commit"]
+files = '^\.github/(workflows/[^/]+|dependabot)\.ya?ml$|(^|/)action\.ya?ml$'
+
+[[repos.hooks]]
+id = "jactionlint-config"
+name = "Check workflows against staged configuration"
+entry = "mise run lint-workflows"
+language = "system"
+stages = ["pre-commit"]
+files = '^\.github/jactionlint\.ya?ml$'
+pass_filenames = false
+
+[[repos]]
+repo = "builtin"
+
+[[repos.hooks]]
+id = "require-pattern"
+name = "Scoped Commits subject"
+description = "The subject must be '<scope>: <description>' or a Git-generated merge, revert or fixup subject. See .github/commit-instructions.md"
+stages = ["commit-msg"]
+args = [
+  "--multiline",
+  '''(?x)
+  \A (?: [\ \t\r]* \n )*
+  (?:
+      [^\s:,()!]+ (?: ,\ ? [^\s:,()!]+ )*
+      (?: \ \( [^\s:,()!]+ (?: ,\ ? [^\s:,()!]+ )* \) )?
+      :\ \S
+    | Merge\ (?: (?:remote-tracking\ )? branch(?:es)? | tags? | commits? | pull\ request )\ \S
+    | (?: Revert | Reapply )\ "
+    | (?: fixup | amend | squash )!\ \S
+  )
+  [^\n]*
+  (?: \z | \n [\ \t\r]* (?: \n | \z ) | \n \# )
+  ''',
+]

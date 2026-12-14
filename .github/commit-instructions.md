@@ -1,74 +1,32 @@
 # Commit Instructions
 
-Use Conventional Commits.
+Use Foundation's [Scoped Commits standard](https://github.com/infectiousstupidity-labs/foundation/blob/b22ece06990250434444b860bb4947495c9addbf/src/content/docs/standards/scoped-commits.md).
 
-## Format
+```text
+<scope>: <description>
 
-```txt
-<type>(optional-scope): <description>
+[optional body and trailers]
 ```
 
-## Common types
+Choose a scope identifying the affected subsystem, package or path. Use an
+imperative description. Separate the body from the subject with a blank line.
+Multiple scopes and optional ticket references are supported. Git-generated
+merge, revert, reapply, fixup, amend and squash subjects are accepted.
+Conventional Commits syntax such as `feat(mapping): ...` is not used.
 
-- `feat` - user-facing feature
-- `fix` - bug fix
-- `docs` - documentation only
-- `style` - formatting only
-- `refactor` - code change with no behavior change
-- `perf` - performance improvement
-- `test` - tests only
-- `build` - build system or dependency change
-- `ci` - CI workflow change
-- `chore` - maintenance
-- `revert` - revert a previous commit
-
-## Allowed scopes
-
-anilist
-background
-content
-entrypoints
-ui
-mapping
-options
-providers
-rpc
-shared
-storage
-tooling
-
-## Rules
-
-- Use lowercase type.
-- Use imperative mood.
-- Keep the subject near 50 characters when possible; hard cap 72.
-- Keep the full header under 100 characters. Commitlint enforces this.
-- Do not end the subject with a period.
-- Use a scope only when it improves clarity.
-- Use a one-line commit message by default.
-- Add a body only for non-obvious why, breaking changes, migrations, linked
-  issues, security fixes, data migrations, or reverts.
-- Keep every body and footer line under 100 characters. Commitlint enforces this.
-- Wrap body and footer lines at 72 characters.
-- Use `-` for body bullets, not `*`.
-- Do not generate file-by-file summaries.
-- Do not add AI attribution, emoji, "this commit does", "I", "we", "now", or
-  "currently".
-
-## Examples
-
-```txt
-feat(auth): add login form
-fix(api): handle empty response body
-chore: update project core tooling
-ci: add security scan workflow
+```text
+mapping: preserve ambiguous upstream targets
+providers, rpc: share connection state
+tooling (210): migrate development tooling
+release: prepare vX.Y.Z
 ```
 
-With a body:
+Install the native prek hook once per checkout after installing the mise tools
+and project dependencies. Remove any old Husky-only `core.hooksPath` override
+from this repository after confirming it is not a user-managed hook location.
 
-```txt
-perf: defer analytics script
-
-Third-party analytics blocks first paint on mobile service pages.
-Loading it after hydration keeps the above-the-fold content responsive.
+```sh
+mise exec -- prek install --hook-command 'mise exec -- prek'
 ```
+
+The hook checks the actual subject and separator without rewriting history.
