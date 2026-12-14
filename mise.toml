@@ -105,7 +105,7 @@ import { execFileSync } from 'node:child_process';
 const tracked = execFileSync('git', ['ls-files', '-z'], { encoding: 'utf8' }).split('\0');
 const source = tracked.filter(path => path.startsWith('src/') && /\.[jt]sx?$/.test(path));
 // Main scan: all tracked JS/TS, HTML, workflows and dependency policy files.
-const additional = tracked.filter(path => !path.startsWith('src/') && /\.(?:[cm]?[jt]sx?|html)$/.test(path) ||
+const mainScan = tracked.filter(path => /\.(?:[cm]?[jt]sx?|html)$/.test(path) ||
   /^\.github\/workflows\/.*\.ya?ml$/.test(path) ||
   ['pnpm-workspace.yaml', 'renovate.json', '.github/dependabot.yml'].includes(path));
 if (!source.length) throw new Error('No tracked application source');
@@ -117,7 +117,7 @@ for (const [index, file] of process.argv.slice(2).entries()) {
     throw new Error('Opengrep reported findings, errors or invalid output; see diagnostics above.');
   }
   const scanned = new Set(paths.scanned);
-  const expected = index === 0 ? [...source, ...additional] : source.filter(path => !fixturePaths.has(path));
+  const expected = index === 0 ? mainScan : source.filter(path => !fixturePaths.has(path));
   if (expected.some(path => !scanned.has(path))) {
     throw new Error('Opengrep did not scan all expected tracked application source.');
   }

@@ -141,7 +141,7 @@ requires all other source.
 | TLS verification disabled | 1 | `bypass-tls-verification` |
 | Unencrypted WebSocket URL | 1 | `detect-insecure-websocket` |
 | Cross-module open redirect | 1 | `js-open-redirect` |
-| `scripts/` or `src/` ignored | 1 | Completeness check |
+| `scripts/`, `src/` or an HTML entrypoint ignored | 1 | Completeness check |
 | Unavailable rule revision | 2 | Opengrep configuration error |
 
 The earlier #211 probes still apply: ignored findings, malformed output,
