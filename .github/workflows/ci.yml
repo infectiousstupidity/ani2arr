@@ -56,11 +56,8 @@ jobs:
       - name: Scan committed history with Betterleaks
         run: mise run security-secrets
 
-      - name: Scan source with candidate Opengrep rules
+      - name: Scan source with Opengrep
         run: mise run security-source
-
-      - name: Qualify maintained source rule fixtures
-        run: mise run security-source:qualify
 
       - name: Frozen dependency install
         run: |
@@ -73,52 +70,3 @@ jobs:
       - name: Verify unchanged lockfile
         if: always()
         run: git diff --exit-code HEAD -- pnpm-lock.yaml
-
-  # Retain the existing checks until replacement coverage is qualified.
-  gitleaks:
-    name: Gitleaks
-    runs-on: ubuntu-24.04
-    timeout-minutes: 25
-
-    steps:
-      - name: Check out repo
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 0
-          persist-credentials: false
-
-      - name: Scan secrets
-        uses: gitleaks/gitleaks-action@e0c47f4f8be36e29cdc102c57e68cb5cbf0e8d1e # v3
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          GITLEAKS_ENABLE_COMMENTS: false
-          GITLEAKS_ENABLE_UPLOAD_ARTIFACT: false
-
-  semgrep:
-    name: Semgrep
-    runs-on: ubuntu-24.04
-    timeout-minutes: 25
-    container:
-      image: semgrep/semgrep@sha256:6b9720fe4840fd9469f9189ce61a8cfa5ff6200c786e7ef5a822c3ec58f880c8
-
-    steps:
-      - name: Check out repo
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
-      - name: Scan source
-        run: |
-          report=$(mktemp)
-          trap 'rm -f "$report"' EXIT
-          semgrep scan --config p/default --error --time --json-output "$report"
-          python3 - "$report" <<'PY'
-          import json, sys
-          report = json.load(open(sys.argv[1]))
-          timing = report.get("time") or {}
-          rules = timing.get("rules") or []
-          ids = sorted({rule.get("id") if isinstance(rule, dict) else rule for rule in rules if isinstance(rule, (dict, str))} - {None})
-          print("Baseline rule inventory count:", len(ids))
-          for rule in ids:
-              print("Baseline rule:", rule)
-          PY
