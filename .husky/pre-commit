@@ -1,6 +1,0 @@
-# .husky/pre-commit
-if grep -qi microsoft /proc/version 2>/dev/null; then
-  mise.exe exec -- pnpm exec lint-staged
-else
-  pnpm exec lint-staged
-fi

@@ -1,2 +1,51 @@
 [tools]
 node = "26.13.1"
+pnpm = "12.26.0"
+prek = "0.6.0"
+betterleaks = "1.10.1"
+"aqua:jdx/jactionlint" = "2.7.0"
+
+# Reuse Foundation's verified release assets and digests.
+[tools."github:opengrep/opengrep"]
+version = "2.1.0"
+platforms.linux-x64 = { asset_pattern = "opengrep_linux_x86", format = "raw", bin = "opengrep", checksum = "sha256:d6a68a84c01a3d8ee933f60847decf1b4d0fd7791a26833b32b95922baf28974" }
+platforms.linux-arm64 = { asset_pattern = "opengrep_linux_aarch64", format = "raw", bin = "opengrep", checksum = "sha256:3abfc87d66f208efd143a1b408d489af934cea7d9968ab1f37dca001f9886092" }
+platforms.macos-x64 = { asset_pattern = "opengrep_osx_x86", format = "raw", bin = "opengrep", checksum = "sha256:4009b6fa5c45e027835b54837eedf7aa5ea7d778c77a9f98f27cfbc463b2a0da" }
+platforms.macos-arm64 = { asset_pattern = "opengrep_osx_arm64", format = "raw", bin = "opengrep", checksum = "sha256:0beb60121c3f1702c0aee34c0a7ca02599902f16676f54e4a95f317838f19bdd" }
+platforms.windows-x64 = { asset_pattern = "opengrep_windows_x86.zip", checksum = "sha256:de250811f7209619e4fdafff55e5f13cb24a70c9cb0ea86435c2c92393ea04ab" }
+
+[tasks.security-secrets]
+description = "Scan the checked revision's Git history for secrets"
+run = "betterleaks git --no-banner --redact --validation=false --ignore-gitleaks-allow --verbose --log-opts='--full-history --diff-merges=first-parent HEAD'"
+
+[tasks.lint-workflows]
+description = "Check workflows offline"
+run = "jactionlint --config-file=.github/jactionlint.yaml --no-online --shellcheck= --pyflakes= --strict-exit --no-ignores --no-baseline"
+
+[tasks.security-source]
+description = "Scan source with pinned Opengrep security rules (candidate; retain Semgrep until coverage is qualified)"
+run = '''
+set -eu
+rules=https://raw.githubusercontent.com/opengrep/opengrep-rules/f1d2b562b414783763fd02a6ed2736eaed622efa
+report=$(mktemp)
+trap 'rm -f "$report"' EXIT
+opengrep scan --strict --error --disable-nosem --no-rewrite-rule-ids \
+  --json-output "$report" \
+  --config "$rules/javascript/browser/security/dom-based-xss.yaml" \
+  --config "$rules/javascript/browser/security/insecure-innerhtml.yaml" \
+  --config "$rules/javascript/browser/security/wildcard-postmessage-configuration.yaml" \
+  --config "$rules/javascript/browser/security/raw-html-concat.yaml" \
+  --config "$rules/typescript/react/security/audit/react-dangerouslysetinnerhtml.yaml" \
+  --config "$rules/typescript/react/security/react-markdown-insecure-html.yaml" \
+  --config "$rules/javascript/lang/security/audit/dangerous-spawn-shell.yaml" \
+  --config "$rules/bash/curl/security/curl-pipe-bash.yaml" \
+  --exclude node_modules --exclude dist --exclude .git .
+# Opengrep 2.1.0 can report ignored findings without failing its exit status.
+node --input-type=module - "$report" <<'JS'
+import { readFileSync } from 'node:fs';
+const { results, errors } = JSON.parse(readFileSync(process.argv[2], 'utf8'));
+if (!Array.isArray(results) || !Array.isArray(errors) || results.length || errors.length) {
+  throw new Error('Opengrep reported findings, errors or invalid output; see diagnostics above.');
+}
+JS
+'''

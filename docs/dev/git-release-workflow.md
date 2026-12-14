@@ -11,7 +11,10 @@
 
 ## Local Commit
 
-Use local commits when a change is coherent and validated enough to keep.
+Use local commits when a change is coherent and validated enough to keep. Use the
+mise-managed toolchain and the [Scoped Commits hook](../../.github/commit-instructions.md).
+Run the commands in a mise-activated shell, or prefix pnpm commands with
+`mise exec --`.
 
 Windows:
 
@@ -23,7 +26,7 @@ cmd.exe /d /s /c "pnpm run compile"
 cmd.exe /d /s /c "pnpm run test"
 git add <intended-files>
 git status --short
-git commit -m "type(scope): concise change"
+git commit -m "scope: concise change"
 ```
 
 Linux/macOS:
@@ -36,7 +39,7 @@ pnpm run compile
 pnpm run test
 git add <intended-files>
 git status --short
-git commit -m "type(scope): concise change"
+git commit -m "scope: concise change"
 ```
 
 Run narrower checks only when the change is tiny and low risk. Run full validation before release prep, larger refactors, dependency changes, workflow changes, or anything that should be CI-ready:
@@ -109,7 +112,7 @@ Windows:
 cmd.exe /d /s /c "pnpm run validate"
 git status --short
 git add package.json CHANGELOG.md README.md
-git commit -m "chore(release): vX.Y.Z"
+git commit -m "release: prepare vX.Y.Z"
 git push origin main
 git tag vX.Y.Z
 git push origin vX.Y.Z
@@ -121,13 +124,13 @@ Linux/macOS:
 pnpm run validate
 git status --short
 git add package.json CHANGELOG.md README.md
-git commit -m "chore(release): vX.Y.Z"
+git commit -m "release: prepare vX.Y.Z"
 git push origin main
 git tag vX.Y.Z
 git push origin vX.Y.Z
 ```
 
-The tag push starts `.github/workflows/release.yml`. That workflow runs validation, builds Firefox and Chrome zips, writes `.output/SHA256SUMS.txt`, and creates the GitHub release.
+The tag push starts `.github/workflows/release.yml`. That workflow uses the mise toolchain, frozen install, locked peer check and validation, builds Firefox and Chrome zips, writes `.output/SHA256SUMS.txt`, and creates the GitHub release.
 
 ## Hotfix
 
@@ -146,7 +149,7 @@ Windows:
 ```powershell
 cmd.exe /d /s /c "pnpm run validate"
 git add <intended-files>
-git commit -m "fix(scope): concise fix"
+git commit -m "scope: correct behavior"
 git switch main
 git merge --ff-only hotfix-short-name
 ```
@@ -156,7 +159,7 @@ Linux/macOS:
 ```bash
 pnpm run validate
 git add <intended-files>
-git commit -m "fix(scope): concise fix"
+git commit -m "scope: correct behavior"
 git switch main
 git merge --ff-only hotfix-short-name
 ```

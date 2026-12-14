@@ -14,10 +14,10 @@
 		"zip": "wxt zip -b firefox",
 		"zip:chrome": "wxt zip -b chrome",
 		"zip:all": "pnpm run zip && pnpm run zip:chrome",
-		"audit": "pnpm audit --audit-level high",
+		"audit": "node scripts/audit-dependencies.mjs",
 		"format": "oxfmt --write \"{src,perf,scripts}/**/*.{ts,tsx,js,mjs,css,html,json,yml,yaml}\" \"*.{ts,tsx,js,mjs,css,html,json,yml,yaml}\" .oxfmtrc.json",
 		"format:check": "oxfmt --check \"{src,perf,scripts}/**/*.{ts,tsx,js,mjs,css,html,json,yml,yaml}\" \"*.{ts,tsx,js,mjs,css,html,json,yml,yaml}\" .oxfmtrc.json",
-		"validate": "pnpm run audit && pnpm run format:check && pnpm run lint && pnpm run compile && pnpm run test && pnpm run build:all",
+		"validate": "pnpm peers check --lockfile-only && node --test scripts/audit-dependencies.test.mjs && pnpm run audit && pnpm run format:check && pnpm run lint && pnpm run compile && pnpm run test && pnpm run build:all",
 		"compile": "tsc --noEmit",
 		"postinstall": "wxt prepare",
 		"lint": "oxlint -c oxlint.config.mjs src",
@@ -25,18 +25,14 @@
 		"generate:anilist-metadata": "node ./scripts/generate-anilist-metadata.mjs",
 		"test": "vitest run",
 		"test:watch": "vitest",
-		"prepare": "husky",
-		"security:secrets": "gitleaks detect --source . --redact --verbose --no-git",
-		"security": "pnpm run security:secrets && pnpm run audit",
-		"perf": "vitest run --config vitest.perf.config.ts"
-	},
-	"lint-staged": {
-		"src/**/*.{ts,tsx}": "oxlint -c oxlint.config.mjs --fix"
+		"security:secrets": "mise run security-secrets",
+		"security": "pnpm run security:secrets && pnpm run security:source && pnpm run audit",
+		"perf": "vitest run --config vitest.perf.config.ts",
+		"audit:prod": "node scripts/audit-dependencies.mjs --prod",
+		"security:source": "mise run security-source"
 	},
 	"devDependencies": {
 		"@babel/core": "^8.1.3",
-		"@commitlint/cli": "^21.3.0",
-		"@commitlint/config-conventional": "^21.3.0",
 		"@rolldown/plugin-babel": "^0.2.4",
 		"@tailwindcss/vite": "^4.3.5",
 		"@types/node": "^26.6.6",
@@ -52,13 +48,11 @@
 		"eslint-plugin-react": "^7.37.5",
 		"eslint-plugin-react-refresh": "^0.5.8",
 		"eslint-plugin-react-you-might-not-need-an-effect": "^1.4.0",
-		"eslint-plugin-regexp": "3.3.3",
+		"eslint-plugin-regexp": "^3.3.3",
 		"eslint-plugin-unicorn": "^65.0.1",
-		"happy-dom": "21.0.4",
-		"husky": "^9.1.7",
-		"lint-staged": "^17.7.0",
-		"oxfmt": "0.81.0",
-		"oxlint": "1.96.0",
+		"happy-dom": "^21.0.4",
+		"oxfmt": "^0.81.0",
+		"oxlint": "^1.96.0",
 		"tailwindcss": "^4.3.5",
 		"typescript": "^6.0.3",
 		"vitest": "^5.1.2",
@@ -86,6 +80,5 @@
 		"react-dom": "^19.3.1",
 		"tailwind-merge": "^3.7.3",
 		"valibot": "^1.5.0"
-	},
-	"packageManager": "pnpm@12.21.0+sha512.66fd8278ee28935ce951792d34367ff3af5c432a2756445823029533835b8da529bbe0be5130afd56ed0713fb8789e47bad82d93bd5ae2fe54b15562d6276ef0"
+	}
 }

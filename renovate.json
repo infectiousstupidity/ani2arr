@@ -1,0 +1,44 @@
+{
+	"$schema": "https://docs.renovatebot.com/renovate-schema.json",
+	"extends": ["schedule:weekly", "group:allNonMajor"],
+	"timezone": "UTC",
+	"updateNotScheduled": false,
+	"minimumReleaseAge": "7 days",
+	"minimumReleaseAgeBehaviour": "timestamp-required",
+	"internalChecksFilter": "strict",
+	"vulnerabilityAlerts": {
+		"automerge": false
+	},
+	"toolSettings": {
+		"pnpmMinimumReleaseAgeExcludeSecurityUpdates": true
+	},
+	"semanticCommits": "disabled",
+	"commitMessagePrefix": "deps:",
+	"commitMessageAction": "update",
+	"automerge": false,
+	"ignoreUnstable": true,
+	"separateMajorMinor": true,
+	"packageRules": [
+		{
+			"matchManagers": ["npm"],
+			"matchFileNames": ["package.json"],
+			"matchDepTypes": ["dependencies", "devDependencies", "optionalDependencies"],
+			"rangeStrategy": "bump"
+		},
+		{
+			"matchManagers": ["mise"],
+			"matchDepTypes": ["tools"],
+			"matchPackageNames": ["pnpm"],
+			"groupName": "pnpm",
+			"groupSlug": "pnpm"
+		},
+		{
+			"matchManagers": ["github-actions"],
+			"pinDigests": true
+		}
+	],
+	"lockFileMaintenance": {
+		"enabled": true,
+		"schedule": ["before 4am on monday"]
+	}
+}

@@ -27,9 +27,18 @@ Ani2arr is a WXT browser extension for AniList, AniChart, and MyAnimeList pages 
 
 ## Commands
 
+Use the mise-managed toolchain. In an inactive shell, prefix pnpm commands
+with `mise exec --`. Install prek using the command in
+[commit instructions](.github/commit-instructions.md).
+
 - Lint touched files: `pnpm lint:target <files>`
 - Run focused tests: `pnpm test <files-or-patterns>`
 - Full validation when broad behavior changes: `pnpm validate`
+
+Direct npm dependencies use caret ranges (an ani2arr-specific exception to
+Foundation's exact application dependency policy). Keep the resolved lockfile,
+security overrides, seven-day release age and review-required updates. Do not
+pin direct dependency declarations or remove qualified security checks.
 
 ## Code Rules
 
