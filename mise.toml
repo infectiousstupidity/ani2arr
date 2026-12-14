@@ -23,10 +23,12 @@ description = "Check workflows offline"
 run = "jactionlint --config-file=.github/jactionlint.yaml --no-online --shellcheck= --pyflakes= --strict-exit --no-ignores --no-baseline"
 
 [tasks.security-source]
-description = "Scan source with pinned Opengrep security rules (candidate; retain Semgrep until coverage is qualified)"
+description = "Scan source with maintained Semgrep rules and Opengrep (candidate; retain legacy scan pending qualification)"
 run = '''
 set -eu
-rules=https://raw.githubusercontent.com/opengrep/opengrep-rules/f1d2b562b414783763fd02a6ed2736eaed622efa
+# Maintainer-internal use only; download upstream rules without redistribution.
+# License: https://semgrep.dev/legal/rules-license/
+rules=https://raw.githubusercontent.com/semgrep/semgrep-rules/8eb1ac1eaf0926a8b0434a68552f74edcda40db4
 report=$(mktemp)
 trap 'rm -f "$report"' EXIT
 opengrep scan --strict --error --disable-nosem --no-rewrite-rule-ids \
@@ -39,6 +41,22 @@ opengrep scan --strict --error --disable-nosem --no-rewrite-rule-ids \
   --config "$rules/typescript/react/security/react-markdown-insecure-html.yaml" \
   --config "$rules/javascript/lang/security/audit/dangerous-spawn-shell.yaml" \
   --config "$rules/bash/curl/security/curl-pipe-bash.yaml" \
+  --config "$rules/javascript/browser/security/eval-detected.yaml" \
+  --config "$rules/javascript/browser/security/insecure-document-method.yaml" \
+  --config "$rules/javascript/browser/security/insufficient-postmessage-origin-validation.yaml" \
+  --config "$rules/javascript/browser/security/open-redirect.yaml" \
+  --config "$rules/javascript/browser/security/open-redirect-from-function.yaml" \
+  --config "$rules/javascript/browser/security/raw-html-join.yaml" \
+  --config "$rules/javascript/lang/security/detect-eval-with-expression.yaml" \
+  --config "$rules/javascript/lang/security/html-in-template-string.yaml" \
+  --config "$rules/typescript/react/security/audit/react-href-var.yaml" \
+  --config "$rules/javascript/lang/security/audit/detect-non-literal-regexp.yaml" \
+  --config "$rules/javascript/lang/security/audit/detect-redos.yaml" \
+  --config "$rules/javascript/lang/security/audit/incomplete-sanitization.yaml" \
+  --config "$rules/javascript/lang/security/audit/prototype-pollution/prototype-pollution-assignment.yaml" \
+  --config "$rules/javascript/lang/security/audit/prototype-pollution/prototype-pollution-loop.yaml" \
+  --config "$rules/javascript/lang/security/insecure-object-assign.yaml" \
+  --config "$rules/generic/unicode/security/bidi.yml" \
   --exclude node_modules --exclude dist --exclude .git .
 # Opengrep 2.1.0 can report ignored findings without failing its exit status.
 node --input-type=module - "$report" <<'JS'
@@ -55,5 +73,47 @@ const source = execFileSync('git', ['ls-files', '-z', 'src'], { encoding: 'utf8'
 if (!source.length || source.some(path => !scanned.has(path))) {
   throw new Error('Opengrep did not scan all tracked application source.');
 }
+JS
+'''
+
+[tasks."security-source:qualify"]
+description = "Qualify the selected maintained rules against their pinned upstream annotated fixtures"
+run = '''
+# Qualification only: run pinned upstream annotated rule fixtures as static inputs.
+# Do not execute the fixtures, publish the rules, or persist the downloaded tree.
+# Derive the rule inventory from the actual source-scan task.
+set -eu
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+node --input-type=module - "$work" <<'JS'
+import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { execFileSync } from 'node:child_process';
+const work = process.argv[2];
+const config = readFileSync('mise.toml', 'utf8');
+const root = config.match(/^rules=(https:\/\/raw\.githubusercontent\.com\/semgrep\/semgrep-rules\/[0-9a-f]{40})$/m)?.[1];
+if (!root) throw new Error('Missing pinned rule source');
+const rules = [...config.matchAll(/--config "\$rules\/([^"]+)"/g)].map(match => match[1]);
+if (!rules.length || new Set(rules).size !== rules.length) throw new Error('Missing or duplicate rule paths');
+const fixtureManifest = [["javascript/browser/security/dom-based-xss.yaml",["javascript/browser/security/dom-based-xss.js"]],["javascript/browser/security/insecure-innerhtml.yaml",["javascript/browser/security/insecure-innerhtml.js"]],["javascript/browser/security/wildcard-postmessage-configuration.yaml",["javascript/browser/security/wildcard-postmessage-configuration.js"]],["javascript/browser/security/raw-html-concat.yaml",["javascript/browser/security/raw-html-concat.js"]],["typescript/react/security/audit/react-dangerouslysetinnerhtml.yaml",["typescript/react/security/audit/react-dangerouslysetinnerhtml.jsx","typescript/react/security/audit/react-dangerouslysetinnerhtml.tsx"]],["typescript/react/security/react-markdown-insecure-html.yaml",["typescript/react/security/react-markdown-insecure-html.jsx","typescript/react/security/react-markdown-insecure-html.tsx"]],["javascript/lang/security/audit/dangerous-spawn-shell.yaml",["javascript/lang/security/audit/dangerous-spawn-shell.js"]],["bash/curl/security/curl-pipe-bash.yaml",["bash/curl/security/curl-pipe-bash.bash"]],["javascript/browser/security/eval-detected.yaml",["javascript/browser/security/eval-detected.js"]],["javascript/browser/security/insecure-document-method.yaml",["javascript/browser/security/insecure-document-method.js"]],["javascript/browser/security/insufficient-postmessage-origin-validation.yaml",["javascript/browser/security/insufficient-postmessage-origin-validation.js"]],["javascript/browser/security/open-redirect.yaml",["javascript/browser/security/open-redirect.js"]],["javascript/browser/security/open-redirect-from-function.yaml",["javascript/browser/security/open-redirect-from-function.js"]],["javascript/browser/security/raw-html-join.yaml",["javascript/browser/security/raw-html-join.js"]],["javascript/lang/security/detect-eval-with-expression.yaml",["javascript/lang/security/detect-eval-with-expression.js"]],["javascript/lang/security/html-in-template-string.yaml",["javascript/lang/security/html-in-template-string.js"]],["typescript/react/security/audit/react-href-var.yaml",["typescript/react/security/audit/react-href-var.jsx","typescript/react/security/audit/react-href-var.tsx"]],["javascript/lang/security/audit/detect-non-literal-regexp.yaml",["javascript/lang/security/audit/detect-non-literal-regexp.js"]],["javascript/lang/security/audit/detect-redos.yaml",["javascript/lang/security/audit/detect-redos.js"]],["javascript/lang/security/audit/incomplete-sanitization.yaml",["javascript/lang/security/audit/incomplete-sanitization.js"]],["javascript/lang/security/audit/prototype-pollution/prototype-pollution-assignment.yaml",["javascript/lang/security/audit/prototype-pollution/prototype-pollution-assignment.js"]],["javascript/lang/security/audit/prototype-pollution/prototype-pollution-loop.yaml",["javascript/lang/security/audit/prototype-pollution/prototype-pollution-loop.js"]],["javascript/lang/security/insecure-object-assign.yaml",["javascript/lang/security/insecure-object-assign.js"]],["generic/unicode/security/bidi.yml",["generic/unicode/security/bidi.py"]]];
+if (JSON.stringify(rules) !== JSON.stringify(fixtureManifest.map(([rule]) => rule))) {
+  throw new Error('Rule fixture inventory must match configured rules');
+}
+for (const [rule, fixtures] of fixtureManifest) {
+  for (const path of [rule, ...fixtures]) {
+    const destination = join(work, path);
+    mkdirSync(dirname(destination), { recursive: true });
+    const data = execFileSync('curl', ['--fail', '--silent', '--show-error', '--location', '--max-time', '60', root + '/' + path], { maxBuffer: 16 * 1024 * 1024 });
+    writeFileSync(destination, data);
+  }
+  // Do not display rule source or findings from the licensed fixture files.
+  const result = execFileSync('opengrep', ['test', '--strict', '--json', '--config', join(work, rule), ...fixtures.map(path => join(work, path))], { maxBuffer: 16 * 1024 * 1024, stdio: ['ignore', 'pipe', 'pipe'] });
+  const report = JSON.parse(result.toString('utf8'));
+  if (!report.results || !Object.keys(report.results).length || (report.errors && Object.keys(report.errors).length)) {
+    throw new Error('Missing or invalid test results: ' + rule);
+  }
+  console.log('PASS upstream rule fixtures:', rule);
+}
+console.log('Qualified upstream rule files:', rules.length);
 JS
 '''

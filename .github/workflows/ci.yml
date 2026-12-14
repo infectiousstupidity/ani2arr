@@ -59,6 +59,9 @@ jobs:
       - name: Scan source with candidate Opengrep rules
         run: mise run security-source
 
+      - name: Qualify maintained source rule fixtures
+        run: mise run security-source:qualify
+
       - name: Frozen dependency install
         run: |
           mise exec -- pnpm install --frozen-lockfile
