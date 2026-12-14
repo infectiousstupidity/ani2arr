@@ -28,7 +28,7 @@ run = '''
 set -eu
 # Maintainer-internal use only; download upstream rules without redistribution.
 # License: https://semgrep.dev/legal/rules-license/
-rules=https://raw.githubusercontent.com/semgrep/semgrep-rules/8eb1ac1eaf0926a8b0434a68552f74edcda40db4
+rules=https://raw.githubusercontent.com/semgrep/semgrep-rules/8eb1ac1eaf0926a8b0434a68552f74edcda40db4 # 20261205205920
 report=$(mktemp)
 template_report=$(mktemp)
 trap 'rm -f "$report" "$template_report"' EXIT
@@ -87,6 +87,16 @@ opengrep scan --strict --error --disable-nosem --no-rewrite-rule-ids --enable-in
   --config "$rules/package_managers/renovate/renovate-missing-minimum-release-age.yaml" \
   --config "$rules/package_managers/dependabot/dependabot-missing-cooldown.yaml" \
   --config "$rules/generic/ci/security/bash-reverse-shell.yaml" \
+  --config "$rules/generic/secrets/security/detected-amazon-mws-auth-token.yaml" \
+  --config "$rules/generic/secrets/security/detected-aws-appsync-graphql-key.yaml" \
+  --config "$rules/generic/secrets/security/detected-aws-session-token.yaml" \
+  --config "$rules/generic/secrets/security/detected-bcrypt-hash.yaml" \
+  --config "$rules/generic/secrets/security/detected-etc-shadow.yaml" \
+  --config "$rules/generic/secrets/security/detected-hockeyapp.yaml" \
+  --config "$rules/generic/secrets/security/detected-kolide-api-key.yaml" \
+  --config "$rules/generic/secrets/security/detected-paypal-braintree-access-token.yaml" \
+  --config "$rules/generic/secrets/security/detected-softlayer-api-key.yaml" \
+  --config "$rules/generic/secrets/security/detected-ssh-password.yaml" \
   --config "$rules/generic/secrets/security/detected-generic-api-key.yaml" \
   --config "$rules/generic/secrets/security/detected-generic-secret.yaml" \
   --exclude node_modules --exclude dist --exclude .git .
@@ -141,7 +151,7 @@ import { dirname, join } from 'node:path';
 import { execFileSync, spawnSync } from 'node:child_process';
 const work = process.argv[2];
 const config = readFileSync('mise.toml', 'utf8');
-const root = config.match(/^rules=(https:\/\/raw\.githubusercontent\.com\/semgrep\/semgrep-rules\/[0-9a-f]{40})$/m)?.[1];
+const root = config.match(/^rules=(https:\/\/raw\.githubusercontent\.com\/semgrep\/semgrep-rules\/[0-9a-f]{40}) # [0-9]{14}$/m)?.[1];
 if (!root) throw new Error('Missing pinned rule source');
 const rules = [...config.matchAll(/--config "\$rules\/([^"]+)"/g)].map(match => match[1]);
 if (!rules.length || new Set(rules).size !== rules.length) throw new Error('Missing or duplicate rule paths');
@@ -198,6 +208,16 @@ const fixtureManifest = [
   ["package_managers/renovate/renovate-missing-minimum-release-age.yaml",["package_managers/renovate/renovate-missing-minimum-release-age.test.json"]],
   ["package_managers/dependabot/dependabot-missing-cooldown.yaml",["package_managers/dependabot/dependabot-missing-cooldown.test.yaml"]],
   ["generic/ci/security/bash-reverse-shell.yaml",["generic/ci/security/bash-reverse-shell.generic"]],
+  ["generic/secrets/security/detected-amazon-mws-auth-token.yaml",["generic/secrets/security/detected-amazon-mws-auth-token.txt"]],
+  ["generic/secrets/security/detected-aws-appsync-graphql-key.yaml",["generic/secrets/security/detected-aws-appsync-graphql-key.txt"]],
+  ["generic/secrets/security/detected-aws-session-token.yaml",["generic/secrets/security/detected-aws-session-token.txt"]],
+  ["generic/secrets/security/detected-bcrypt-hash.yaml",["generic/secrets/security/detected-bcrypt-hash.txt"]],
+  ["generic/secrets/security/detected-etc-shadow.yaml",["generic/secrets/security/detected-etc-shadow.txt"]],
+  ["generic/secrets/security/detected-hockeyapp.yaml",["generic/secrets/security/detected-hockeyapp.txt"]],
+  ["generic/secrets/security/detected-kolide-api-key.yaml",["generic/secrets/security/detected-kolide-api-key.txt"]],
+  ["generic/secrets/security/detected-paypal-braintree-access-token.yaml",["generic/secrets/security/detected-paypal-braintree-access-token.txt"]],
+  ["generic/secrets/security/detected-softlayer-api-key.yaml",["generic/secrets/security/detected-softlayer-api-key.txt"]],
+  ["generic/secrets/security/detected-ssh-password.yaml",["generic/secrets/security/detected-ssh-password.txt"]],
   ["generic/secrets/security/detected-generic-api-key.yaml",["generic/secrets/security/detected-generic-api-key.txt"]],
   ["generic/secrets/security/detected-generic-secret.yaml",["generic/secrets/security/detected-generic-secret.txt"]],
   ["javascript/lang/security/html-in-template-string.yaml",["javascript/lang/security/html-in-template-string.js"]],

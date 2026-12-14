@@ -15,7 +15,7 @@ bundled or redistributed.
 | --- | --- | --- |
 | Secrets in CI | Gitleaks 8.24.3 action, PR range only | Betterleaks, full history |
 | Secrets before commit | Betterleaks staged scan | Unchanged |
-| Source scan | Semgrep `p/default` (registry, floating) plus 36 Opengrep rule files | 55 pinned Opengrep rule files |
+| Source scan | Semgrep `p/default` (registry, floating) plus 36 Opengrep rule files | 65 pinned Opengrep rule files |
 | Rule fixture qualification | Every CI run | `Security rules` workflow on scanner or rule changes; `mise run security-source:qualify` locally |
 | Removed | | `Gitleaks` and `Semgrep` jobs, `.gitleaks.toml`, legacy inventory step |
 
@@ -30,11 +30,10 @@ repository's actual files, imports and rule semantics.
 
 | Disposition | IDs |
 | --- | ---: |
-| Configured in Opengrep | 45 |
+| Configured in Opengrep | 55 |
 | Covered by Betterleaks | 32 |
 | Covered by another configured rule | 1 |
 | Not applicable to this repository | 219 |
-| Accepted gap (secret families) | 10 |
 | Total | 307 |
 
 Tracked code imports React, Radix, TanStack Query, WXT, valibot, idb,
@@ -96,19 +95,21 @@ repository:
 `curl-pipe-bash` stays configured but has no current targets. The repository
 tracks no shell files.
 
-### Accepted gaps
+### Additional secret coverage and remaining limits
 
-- Betterleaks has no detector family for Amazon MWS, AWS AppSync or session
-  tokens, bcrypt hashes, `/etc/shadow`, HockeyApp, Kolide, Braintree,
-  SoftLayer or `sshpass` passwords. None is used here; add the matching
-  maintained rule if that changes.
+- The ten families without Betterleaks equivalents now use upstream Opengrep
+  rules: Amazon MWS, AWS AppSync and session tokens, bcrypt, shadow entries,
+  HockeyApp, Kolide, Braintree, SoftLayer and SSH passwords. Unrelated projects'
+  credentials can leak here too. All ten passed annotated fixtures; no findings
+  on 463 files. This is checkout coverage, not additional history scanning.
 - `bypass-tls-verification` matches `NODE_TLS_REJECT_UNAUTHORIZED = 0` and
   `rejectUnauthorized: false`, not the string `"0"`. Legacy Semgrep ran the
   same rule.
 - The pnpm `trustPolicy` and `blockExoticSubdeps` rules only report a missing
   setting when the workspace declares `packages` or `catalog`. Neither is set,
-  and Foundation does not set them either. Adopting them would be a separate
-  dependency-policy decision.
+  but pnpm 12.26.0 rejected a Git subdependency by default
+  (ERR_PNPM_EXOTIC_SUBDEP); the isolated explicit-false control succeeded.
+  Don't duplicate that default. Publisher trust awaits Foundation #7.
 
 ### HTML fixture exclusion
 
@@ -119,8 +120,8 @@ requires all other source.
 
 ## Qualification
 
-- 55/55 rule files pass their upstream annotated fixtures. The main scan
-  loads 53 rules: `curl-pipe-bash` has no targets.
+- 65/65 rule files pass their upstream annotated fixtures. The main scan
+  loads 63 rules: `curl-pipe-bash` has no targets.
 - Clean scan of 463 tracked files with zero findings, errors or skipped
   rules. `pnpm-lock.yaml` and two files over 1 MB are skipped, as in the
   legacy job.
@@ -174,7 +175,8 @@ Strict config validation passed.
 
 - **Extraction:** 46 direct dependencies, 5 overrides, 6 mise tools including
   `github:opengrep/opengrep`, and SHA-pinned Actions.
-- **Schedule:** active only on Monday 00:00–03:59 UTC.
+- **Schedule:** all Monday UTC, including lock maintenance. Tested both
+  ends and adjacent minutes; no ordinary refresh outside the window.
 - **Grouping:** non-major updates are grouped; majors and pnpm get their own
   branches.
 - **pnpm for lockfile generation:** 12.26.0 from mise. Without that pin,
@@ -186,25 +188,24 @@ Strict config validation passed.
 - **Opengrep:** Renovate updates `version` but not the five `checksum` entries.
   A stale checksum makes `mise install` fail closed. Opengrep updates now get
   their own branch with a reviewer note.
-- **Rule revision:** a `github-digest` custom manager proposes new
-  `semgrep-rules` revisions from `develop`. Each proposal triggers the
-  `Security rules` workflow. The seven-day age uses the branch head's commit
-  time, so steady upstream activity can hold an update indefinitely.
+- **Rule revision:** a custom datasource reads the last 100 commits on
+  develop (no upstream tags). The UTC committer timestamp beside the SHA
+  sorts revisions; Renovate applies its seven-day check to each commit.
+  From November 10 the replacement selected December 5, not either young
+  December 13 commit. Verify the SHA and timestamp together and require
+  the Security rules workflow. If 100 commits fit inside seven days, review
+  older pages manually and propose an eligible revision without waiving age.
+- **Overrides and locks:** the node-notifier UUID override stays below 12
+  pending #205. Lookup no longer proposes 14. A disposable valibot caret
+  bump to ^1.6.0 passed lock generation, frozen install and peer checks.
 
-Hosted operation is not verified. `renovate.json` reached main after this
-week's window, no Renovate branch, PR or event exists, and installing the
-Mend app needs maintainer approval. Dependabot version updates stay enabled
-until the first Renovate PRs are reviewed. The dependency graph, Dependabot
-alerts and security updates stay on.
+Dependabot owns alerts and security updates. Renovate vulnerability PRs are
+disabled; prioritize security PRs if an ordinary group overlaps. Fresh fixes
+can still fail frozen install: wait or seek approval for an exact exception.
 
-Open maintainer decisions:
-
-1. A repository without merged Renovate PRs runs daily, then every four hours
-   after the first merge. Hosted runs can miss a four-hour weekly window.
-2. Renovate security PRs ignore the schedule and PR limits by default. Pick
-   one provider for security PRs to avoid duplicates with Dependabot.
-3. The `uuid` security override will receive major-update proposals
-   (11 → 14).
+After merge, install Mend Renovate for ani2arr only. Confirm the hosted config,
+runner tools, Monday activity, actual PRs and locks before deleting the
+Dependabot version-update file. Keep alerts and security updates enabled.
 
 ## Rollback
 
