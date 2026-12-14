@@ -108,4 +108,17 @@ jobs:
           persist-credentials: false
 
       - name: Scan source
-        run: semgrep scan --config p/default --error
+        run: |
+          report=$(mktemp)
+          trap 'rm -f "$report"' EXIT
+          semgrep scan --config p/default --error --time --json-output "$report"
+          python3 - "$report" <<'PY'
+          import json, sys
+          report = json.load(open(sys.argv[1]))
+          timing = report.get("time") or {}
+          rules = timing.get("rules") or []
+          ids = sorted({rule.get("id") if isinstance(rule, dict) else rule for rule in rules if isinstance(rule, (dict, str))} - {None})
+          print("Baseline rule inventory count:", len(ids))
+          for rule in ids:
+              print("Baseline rule:", rule)
+          PY
