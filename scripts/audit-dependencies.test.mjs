@@ -3,7 +3,13 @@ import { test } from "node:test";
 import { verifyAudit } from "./audit-dependencies.mjs";
 
 function report(...severities) {
-	const vulnerabilities = { info: 0, low: 0, moderate: 0, high: 0, critical: 0 };
+	const vulnerabilities = {
+		info: 0,
+		low: 0,
+		moderate: 0,
+		high: 0,
+		critical: 0,
+	};
 	const advisories = {};
 	for (const [index, severity] of severities.entries()) {
 		advisories[index] = { severity };

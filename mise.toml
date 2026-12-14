@@ -43,9 +43,17 @@ opengrep scan --strict --error --disable-nosem --no-rewrite-rule-ids \
 # Opengrep 2.1.0 can report ignored findings without failing its exit status.
 node --input-type=module - "$report" <<'JS'
 import { readFileSync } from 'node:fs';
-const { results, errors } = JSON.parse(readFileSync(process.argv[2], 'utf8'));
-if (!Array.isArray(results) || !Array.isArray(errors) || results.length || errors.length) {
+import { execFileSync } from 'node:child_process';
+const { version, results, errors, skipped_rules, paths } = JSON.parse(readFileSync(process.argv[2], 'utf8'));
+if (typeof version !== 'string' || !version || !Array.isArray(paths?.scanned) ||
+    [results, errors, skipped_rules].some(items => !Array.isArray(items) || items.length)) {
   throw new Error('Opengrep reported findings, errors or invalid output; see diagnostics above.');
+}
+const scanned = new Set(paths.scanned);
+const source = execFileSync('git', ['ls-files', '-z', 'src'], { encoding: 'utf8' })
+  .split('\0').filter(path => /\.[jt]sx?$/.test(path));
+if (!source.length || source.some(path => !scanned.has(path))) {
+  throw new Error('Opengrep did not scan all tracked application source.');
 }
 JS
 '''

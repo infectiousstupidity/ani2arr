@@ -35,7 +35,15 @@ name = "Check GitHub Actions workflows"
 entry = "mise run lint-workflows"
 language = "system"
 stages = ["pre-commit"]
-files = '^\.github/(workflows/|dependabot\.ya?ml$|jactionlint\.ya?ml$)|(^|/)action\.ya?ml$'
+files = '^\.github/(workflows/[^/]+|dependabot)\.ya?ml$|(^|/)action\.ya?ml$'
+
+[[repos.hooks]]
+id = "jactionlint-config"
+name = "Check workflows against staged configuration"
+entry = "mise run lint-workflows"
+language = "system"
+stages = ["pre-commit"]
+files = '^\.github/jactionlint\.ya?ml$'
 pass_filenames = false
 
 [[repos]]

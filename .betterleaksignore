@@ -1,0 +1,4 @@
+# Historical UI button label, not a password.
+cd7e827561124853b189115a3ffcd3e33fc37989:src/options-page/components/ui/input.tsx:generic-password:40
+# Historical synthetic invalid-URL test, not a service credential.
+851bebda495d4315c7974d93d9712925cf8bf968:scripts/test-contract.ts:generic-credential-uri:961
