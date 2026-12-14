@@ -1,4 +1,4 @@
-/* eslint-disable unicorn/prefer-https */
+/* oxlint-disable unicorn-js/prefer-https */
 
 import { describe, expect, it, vi } from "vitest";
 import { browser } from "wxt/browser";
