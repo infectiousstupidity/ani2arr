@@ -40,8 +40,32 @@
 		},
 		{
 			"matchManagers": ["github-actions"],
+			"matchDepTypes": ["action"],
 			"minimumReleaseAge": "7 days",
 			"pinDigests": true
+		},
+		{
+			"matchManagers": ["mise"],
+			"matchDepNames": ["github:opengrep/opengrep"],
+			"groupName": "opengrep",
+			"groupSlug": "opengrep",
+			"prBodyNotes": [
+				"Renovate does not update the per-platform `checksum` values in `mise.toml`. Replace all five checksums with the release asset digests before merging; `mise install` fails closed on a stale checksum."
+			]
+		}
+	],
+	"customManagers": [
+		{
+			"customType": "regex",
+			"description": "Pinned semgrep/semgrep-rules revision used by the mise security-source tasks",
+			"managerFilePatterns": ["/^mise\\.toml$/"],
+			"matchStrings": [
+				"\\nrules=https://raw\\.githubusercontent\\.com/semgrep/semgrep-rules/(?<currentDigest>[0-9a-f]{40})\\n"
+			],
+			"currentValueTemplate": "develop",
+			"depNameTemplate": "semgrep/semgrep-rules",
+			"packageNameTemplate": "semgrep/semgrep-rules",
+			"datasourceTemplate": "github-digest"
 		}
 	],
 	"lockFileMaintenance": {

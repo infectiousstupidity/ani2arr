@@ -1,4 +1,4 @@
-# Security scanner migration qualification (#210)
+# Security scanner and Renovate qualification (#210)
 
 Retires the legacy Gitleaks and Semgrep CI jobs in favour of the pinned
 Betterleaks and Opengrep checks introduced by #211. Measured on Linux with
@@ -167,8 +167,47 @@ scan errors, skipped rules and missing configuration all fail.
   placeholder credential URL in a malformed-URL rejection test. Both
   fingerprints are exact single-line entries; no path-wide exception exists.
 
+## Renovate
+
+Renovate 45.34.0 was run locally in lookup-only mode, with a read-only token.
+Strict config validation passed.
+
+- **Extraction:** 46 direct dependencies, 5 overrides, 6 mise tools including
+  `github:opengrep/opengrep`, and SHA-pinned Actions.
+- **Schedule:** active only on Monday 00:00–03:59 UTC.
+- **Grouping:** non-major updates are grouped; majors and pnpm get their own
+  branches.
+- **pnpm for lockfile generation:** 12.26.0 from mise. Without that pin,
+  `lockfileVersion: '9.0'` alone would select the latest pnpm. Supported
+  since Renovate 44.218.0.
+- **Fixed:** the digest-pinning rule also matched `jdx/mise-action`'s
+  `with: version`. That raised a repository warning and dropped mise CLI
+  updates. It now applies only to `uses:` actions.
+- **Opengrep:** Renovate updates `version` but not the five `checksum` entries.
+  A stale checksum makes `mise install` fail closed. Opengrep updates now get
+  their own branch with a reviewer note.
+- **Rule revision:** a `github-digest` custom manager proposes new
+  `semgrep-rules` revisions from `develop`. Each proposal triggers the
+  `Security rules` workflow. The seven-day age uses the branch head's commit
+  time, so steady upstream activity can hold an update indefinitely.
+
+Hosted operation is not verified. `renovate.json` reached main after this
+week's window, no Renovate branch, PR or event exists, and installing the
+Mend app needs maintainer approval. Dependabot version updates stay enabled
+until the first Renovate PRs are reviewed. The dependency graph, Dependabot
+alerts and security updates stay on.
+
+Open maintainer decisions:
+
+1. A repository without merged Renovate PRs runs daily, then every four hours
+   after the first merge. Hosted runs can miss a four-hour weekly window.
+2. Renovate security PRs ignore the schedule and PR limits by default. Pick
+   one provider for security PRs to avoid duplicates with Dependabot.
+3. The `uuid` security override will receive major-update proposals
+   (11 → 14).
+
 ## Rollback
 
 Revert this change to restore the `Gitleaks` and `Semgrep` jobs,
-`.gitleaks.toml` and the per-run fixture step. Tool pins and dependencies are
-unaffected.
+`.gitleaks.toml`, the per-run fixture step and the previous `renovate.json`.
+Tool pins and dependencies are unaffected.
