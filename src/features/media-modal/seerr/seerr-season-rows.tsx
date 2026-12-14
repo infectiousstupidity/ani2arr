@@ -6,7 +6,13 @@ import Pill from "@/shared/ui/primitives/pill";
 import { getSeerrSeasonDisplayTitle } from "./seerr-selection";
 
 type PillTone =
-	"muted" | "success" | "warning" | "info" | "accent" | "blue" | "default";
+	| "muted"
+	| "success"
+	| "warning"
+	| "info"
+	| "accent"
+	| "blue"
+	| "default";
 
 function getSeasonStatusLabel(
 	status: SeerrSeasonStatus["status"] | undefined,

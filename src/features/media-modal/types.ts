@@ -69,7 +69,10 @@ type SeerrMediaModalState = MediaModalStateBase & {
 };
 
 export type MediaModalState =
-	SonarrMediaModalState | RadarrMediaModalState | SeerrMediaModalState | null;
+	| SonarrMediaModalState
+	| RadarrMediaModalState
+	| SeerrMediaModalState
+	| null;
 
 export type MediaModalOpenState = Exclude<MediaModalState, null>;
 

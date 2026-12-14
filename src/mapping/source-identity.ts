@@ -8,7 +8,8 @@ import {
 } from "@/myanimelist/types";
 
 export type SourceIdentity =
-	{ source: "anilist"; id: AniListId } | { source: "mal"; id: MyAnimeListId };
+	| { source: "anilist"; id: AniListId }
+	| { source: "mal"; id: MyAnimeListId };
 
 const SOURCE_IDENTITY_KEY_PATTERN = /^(anilist|mal):([1-9]\d*)$/;
 

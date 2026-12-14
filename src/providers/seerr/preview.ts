@@ -116,7 +116,12 @@ const details = v.object({
 });
 
 type Coverage =
-	"pending" | "available" | "missing" | "partial" | "failed" | "blocked";
+	| "pending"
+	| "available"
+	| "missing"
+	| "partial"
+	| "failed"
+	| "blocked";
 
 function coverage(status: number | undefined, requests: number[]): Coverage {
 	if (status === 6) return "blocked";
