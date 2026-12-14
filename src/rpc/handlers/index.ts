@@ -21,9 +21,9 @@ import { sonarrHandlers } from "./sonarr.handlers";
 
 function afterInitialization(...initializations: Promise<unknown>[]) {
 	return <Args extends unknown[], Result>(
-			handler: (...args: Args) => Promise<Result>,
-			shouldWait?: (...args: Args) => boolean,
-		) =>
+		handler: (...args: Args) => Promise<Result>,
+		shouldWait?: (...args: Args) => boolean,
+	) =>
 		async (...args: Args): Promise<Result> => {
 			if (!shouldWait || shouldWait(...args)) {
 				await Promise.all(initializations);

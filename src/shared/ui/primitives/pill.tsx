@@ -9,7 +9,13 @@ import {
 import { cn } from "@/shared/utils/cn";
 
 type Tone =
-	"muted" | "success" | "warning" | "info" | "accent" | "blue" | "default";
+	| "muted"
+	| "success"
+	| "warning"
+	| "info"
+	| "accent"
+	| "blue"
+	| "default";
 
 type PillProps = HTMLAttributes<HTMLSpanElement> & {
 	children: ReactNode;

@@ -128,11 +128,10 @@ describe("createAutomaticResolver", () => {
 			title: "Page Match",
 			metadata: { titles: { romaji: "Metadata Miss" } },
 		});
-		deps.searchProviderCandidates.mockImplementation(
-			async (_provider, title) =>
-				title === "Page Match"
-					? [{ providerId: 450_010, title: "Page Match", year: 2026 }]
-					: [],
+		deps.searchProviderCandidates.mockImplementation(async (_provider, title) =>
+			title === "Page Match"
+				? [{ providerId: 450_010, title: "Page Match", year: 2026 }]
+				: [],
 		);
 
 		await resolve();
@@ -177,11 +176,10 @@ describe("createAutomaticResolver", () => {
 		const { deps, identity, anilistId, resolve } = setup({
 			title: "Same Title",
 		});
-		deps.searchProviderCandidates.mockImplementation(
-			async (_provider, title) =>
-				title === "Next Title"
-					? [{ providerId: 450_001, title: "Next Title", year: 2026 }]
-					: [],
+		deps.searchProviderCandidates.mockImplementation(async (_provider, title) =>
+			title === "Next Title"
+				? [{ providerId: 450_001, title: "Next Title", year: 2026 }]
+				: [],
 		);
 		deps.anilistMedia.fetchMediaWithRelations.mockResolvedValue(
 			createMedia({
@@ -322,11 +320,10 @@ describe("createAutomaticResolver", () => {
 			startYear: 2026,
 			format: "TV",
 		});
-		deps.searchProviderCandidates.mockImplementation(
-			async (_provider, title) =>
-				title === "Jikan Match"
-					? [{ providerId: 450_020, title: "Jikan Match", year: 2026 }]
-					: [],
+		deps.searchProviderCandidates.mockImplementation(async (_provider, title) =>
+			title === "Jikan Match"
+				? [{ providerId: 450_020, title: "Jikan Match", year: 2026 }]
+				: [],
 		);
 
 		await expect(resolve()).resolves.toBe(true);
@@ -378,11 +375,10 @@ describe("createAutomaticResolver", () => {
 				yield prequel;
 			},
 		);
-		deps.searchProviderCandidates.mockImplementation(
-			async (_provider, title) =>
-				title === "Matching Prequel"
-					? [{ providerId: 450_002, title: "Matching Prequel", year: 2024 }]
-					: [],
+		deps.searchProviderCandidates.mockImplementation(async (_provider, title) =>
+			title === "Matching Prequel"
+				? [{ providerId: 450_002, title: "Matching Prequel", year: 2024 }]
+				: [],
 		);
 
 		await expect(resolve()).resolves.toBe(true);
@@ -429,11 +425,10 @@ describe("createAutomaticResolver", () => {
 		deps.anilistMedia.fetchMediaWithRelations.mockResolvedValue(
 			createMedia({ id: prequelId, english: "Matching Prequel" }),
 		);
-		deps.searchProviderCandidates.mockImplementation(
-			async (_provider, title) =>
-				title === "Matching Prequel"
-					? [{ providerId: 450_003, title: "Matching Prequel", year: 2023 }]
-					: [],
+		deps.searchProviderCandidates.mockImplementation(async (_provider, title) =>
+			title === "Matching Prequel"
+				? [{ providerId: 450_003, title: "Matching Prequel", year: 2023 }]
+				: [],
 		);
 
 		await expect(resolve()).resolves.toBe(true);

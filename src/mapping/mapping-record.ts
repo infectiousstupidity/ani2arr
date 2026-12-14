@@ -58,7 +58,10 @@ export type AutomaticSlotMeta = {
 type AutomaticAttemptMeta = { expiresAt: number };
 
 export type AutomaticAttemptLane =
-	"sonarrTvdb" | "radarrTmdbMovie" | "seerrTmdbMovie" | "seerrTmdbShow";
+	| "sonarrTvdb"
+	| "radarrTmdbMovie"
+	| "seerrTmdbMovie"
+	| "seerrTmdbShow";
 
 export type AutomaticMappingRecord = MappingRecord & {
 	slotMeta?: Partial<Record<keyof MappingFacts, AutomaticSlotMeta>>;

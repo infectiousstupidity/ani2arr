@@ -33,7 +33,12 @@ export interface SeerrOperation {
 
 export interface SeerrResult {
 	status:
-		"pending" | "approved" | "covered" | "review" | "failed" | "uncertain";
+		| "pending"
+		| "approved"
+		| "covered"
+		| "review"
+		| "failed"
+		| "uncertain";
 	message?: string;
 	requestId?: number;
 	created?: number[];

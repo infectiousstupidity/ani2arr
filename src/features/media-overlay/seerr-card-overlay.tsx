@@ -155,7 +155,7 @@ export function SeerrCardStackActions({
 		const target = observeTarget.closest(".media-card") ?? observeTarget;
 		if (target.matches(":hover, :focus-within")) {
 			// Capture engagement that happened before the listeners were attached.
-			// eslint-disable-next-line react-hooks/set-state-in-effect
+			// oxlint-disable-next-line react/set-state-in-effect
 			setEngaged(true);
 			return;
 		}

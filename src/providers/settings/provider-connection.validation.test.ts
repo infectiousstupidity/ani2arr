@@ -1,5 +1,5 @@
 /** Focused tests for provider connection validation and cache scope normalization. */
-/* eslint-disable unicorn/prefer-https */
+/* oxlint-disable unicorn-js/prefer-https */
 
 import { describe, expect, it } from "vitest";
 import {

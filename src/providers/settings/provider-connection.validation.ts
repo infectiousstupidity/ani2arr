@@ -4,7 +4,8 @@ import type { SeerrConnection } from "../seerr/types";
 import type { ProviderCredentials } from "../types";
 
 export type ProviderConnectionResult<T> =
-	{ ok: true; value: T } | { ok: false; error: string };
+	| { ok: true; value: T }
+	| { ok: false; error: string };
 
 export type NormalizedProviderConnectionUrl = {
 	normalizedUrl: string;

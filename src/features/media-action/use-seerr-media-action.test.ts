@@ -45,7 +45,7 @@ function getAction(
 	overrides: Partial<typeof baseInput> = {},
 ): ReturnType<typeof useSeerrMediaAction> {
 	// The query hooks are mocks, so no React dispatcher is needed in this unit test.
-	// eslint-disable-next-line react-hooks/rules-of-hooks
+	// oxlint-disable-next-line react/rules-of-hooks
 	return useSeerrMediaAction({ ...baseInput, ...overrides });
 }
 

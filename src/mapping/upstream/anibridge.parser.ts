@@ -19,7 +19,7 @@ export type ParsedAniBridgeData = {
 };
 
 // Parsing deliberately enumerates the released descriptor variants and trust checks.
-// eslint-disable-next-line complexity
+// oxlint-disable-next-line complexity
 export function parseAniBridgeData(payload: unknown): ParsedAniBridgeData {
 	const records: Record<string, UpstreamMappingRecord> = {};
 	if (!payload || typeof payload !== "object" || Array.isArray(payload))

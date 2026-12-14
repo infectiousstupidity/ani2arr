@@ -133,7 +133,12 @@ const recovery = {
 	review: "Review changes",
 };
 type Phase =
-	"Requesting" | "Adding" | "Stopping" | "Stopped" | "Paused" | "Finished";
+	| "Requesting"
+	| "Adding"
+	| "Stopping"
+	| "Stopped"
+	| "Paused"
+	| "Finished";
 
 function RunReport({
 	attempts,
