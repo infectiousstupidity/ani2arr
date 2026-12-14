@@ -30,6 +30,7 @@ export default {
 		"eslint-plugin-regexp",
 	],
 	// Explicit rules preserve the reviewed presets rather than tracking category churn.
+	options: { reportUnusedDisableDirectives: "warn" },
 	categories: {
 		correctness: "off",
 	},
@@ -62,6 +63,7 @@ export default {
 			{
 				caughtErrors: "all",
 				ignoreRestSiblings: false,
+				reportVarsOnlyUsedAsTypes: true,
 			},
 		],
 		"react/display-name": [
@@ -105,7 +107,6 @@ export default {
 		"unicorn/error-message": "error",
 		"unicorn/escape-case": "error",
 		"unicorn/explicit-length-check": "error",
-		"unicorn/filename-case": "error",
 		"unicorn/import-style": "error",
 		"unicorn/new-for-builtins": "error",
 		"unicorn/no-abusive-eslint-disable": "error",
@@ -361,9 +362,10 @@ export default {
 		"unicorn-js/prefer-switch": "error",
 		"unicorn-js/require-css-escape": "error",
 		"unicorn-js/require-passive-events": "error",
+		"unicorn-js/filename-case": "error",
 		"unicorn-js/no-for-loop": "error",
 		"unicorn-js/template-indent": "error",
-		"import/no-named-default": "error",
+		"unicorn-js/no-named-default": "error",
 		"import-x-js/no-unresolved": "error",
 		"react-js/no-deprecated": "error",
 		"react-refresh-js/only-export-components": [
@@ -424,6 +426,7 @@ export default {
 						argsIgnorePattern: "^_",
 						varsIgnorePattern: "^_",
 						caughtErrorsIgnorePattern: "^_",
+						reportVarsOnlyUsedAsTypes: true,
 						caughtErrors: "all",
 					},
 				],
