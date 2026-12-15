@@ -43,7 +43,7 @@ export default defineConfig({
 					}),
 				},
 			],
-			css: { devSourcemap: true },
+			dev: { sourcemap: { css: true } },
 			build: {
 				sourcemap: (() => {
 					const sm = process.env.GENERATE_SOURCEMAP;

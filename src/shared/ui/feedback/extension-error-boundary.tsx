@@ -32,7 +32,7 @@ export class ExtensionErrorBoundary extends Component<
 		return { error: normalizeError(error) };
 	}
 
-	componentDidCatch(error: unknown, errorInfo: ErrorInfo) {
+	override componentDidCatch(error: unknown, errorInfo: ErrorInfo) {
 		const normalizedError = normalizeError(error);
 		const scope = this.props.scope?.trim();
 		const context = scope
@@ -45,7 +45,7 @@ export class ExtensionErrorBoundary extends Component<
 		});
 	}
 
-	render(): ReactNode {
+	override render(): ReactNode {
 		if (this.state.error) {
 			return (
 				<div className="w-full rounded-2xl border border-border-primary bg-bg-secondary/80 p-4 text-sm text-text-primary shadow-[0_18px_44px_rgba(2,8,18,0.24)] backdrop-blur-sm">

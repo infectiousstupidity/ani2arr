@@ -15,7 +15,7 @@ vi.mock("@/content/myanimelist/browse", () => ({
 	main: myAnimeListBrowseMainMock,
 }));
 
-import { runMyAnimeListContent } from "../entrypoints/myanimelist.content";
+import { runMyAnimeListContent } from "./myanimelist/startup";
 
 const noop = (): void => {};
 
