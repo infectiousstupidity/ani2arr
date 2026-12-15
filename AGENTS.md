@@ -34,6 +34,10 @@ with `mise exec --`. Install prek using the command in
 - Lint touched files: `pnpm lint:target <files>`
 - Run focused tests: `pnpm test <files-or-patterns>`
 - Full validation when broad behavior changes: `pnpm validate`
+- Secret, source and dependency scans: `pnpm run security`
+- After changing Opengrep or its rule revision in `mise.toml`:
+  `mise run security-source:qualify`. Record new rule coverage decisions in
+  `docs/reviews/2026-12-14-security-scanner-migration.md`.
 
 Direct npm dependencies use caret ranges (an ani2arr-specific exception to
 Foundation's exact application dependency policy). Keep the resolved lockfile,

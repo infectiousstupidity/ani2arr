@@ -1,0 +1,58 @@
+# .github/workflows/security-rules.yml
+# Requalify the pinned Opengrep rules against their upstream fixtures when the
+# scanner or rule revision changes. Ordinary CI runs the scan itself.
+name: Security rules
+
+on:
+  pull_request:
+    paths:
+      - mise.toml
+      - .github/workflows/security-rules.yml
+  push:
+    branches:
+      - main
+    paths:
+      - mise.toml
+      - .github/workflows/security-rules.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
+
+concurrency:
+  group: security-rules-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  qualify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+
+    steps:
+      - name: Check out repo
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Verify checked revision
+        run: test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+
+      - name: Provision mise
+        uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
+        with:
+          version: "2026.12.2"
+          install: false
+          cache: false
+          persist_github_token: false
+
+      - name: Install pinned tools
+        run: |
+          mise trust mise.toml
+          mise install
+          mise exec -- opengrep --version
+
+      - name: Qualify rules against upstream fixtures
+        run: mise run security-source:qualify

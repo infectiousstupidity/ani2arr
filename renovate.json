@@ -1,16 +1,13 @@
 {
 	"$schema": "https://docs.renovatebot.com/renovate-schema.json",
-	"extends": ["schedule:weekly", "group:allNonMajor"],
+	"extends": ["group:allNonMajor"],
 	"timezone": "UTC",
 	"updateNotScheduled": false,
 	"minimumReleaseAge": "7 days",
 	"minimumReleaseAgeBehaviour": "timestamp-required",
 	"internalChecksFilter": "strict",
 	"vulnerabilityAlerts": {
-		"automerge": false
-	},
-	"toolSettings": {
-		"pnpmMinimumReleaseAgeExcludeSecurityUpdates": true
+		"enabled": false
 	},
 	"semanticCommits": "disabled",
 	"commitMessagePrefix": "deps:",
@@ -40,12 +37,53 @@
 		},
 		{
 			"matchManagers": ["github-actions"],
+			"matchDepTypes": ["action"],
 			"minimumReleaseAge": "7 days",
 			"pinDigests": true
+		},
+		{
+			"matchManagers": ["mise"],
+			"matchDepNames": ["github:opengrep/opengrep"],
+			"groupName": "opengrep",
+			"groupSlug": "opengrep",
+			"prBodyNotes": [
+				"Renovate does not update the per-platform `checksum` values in `mise.toml`. Replace all five checksums with the release asset digests before merging; `mise install` fails closed on a stale checksum."
+			]
+		},
+		{
+			"description": "Qualify UUID major upgrades separately in #205",
+			"matchManagers": ["npm"],
+			"matchDepTypes": ["pnpm-workspace.overrides"],
+			"matchDepNames": ["node-notifier@10.0.1>uuid"],
+			"allowedVersions": "<12",
+			"minimumReleaseAge": "7 days"
+		}
+	],
+	"customManagers": [
+		{
+			"customType": "regex",
+			"description": "Pinned semgrep/semgrep-rules revision used by the mise security-source tasks",
+			"managerFilePatterns": ["/^mise\\.toml$/"],
+			"matchStrings": [
+				"\\nrules=https://raw\\.githubusercontent\\.com/semgrep/semgrep-rules/(?<currentValue>[0-9a-f]{40} # [0-9]{14})\\n"
+			],
+			"depNameTemplate": "semgrep/semgrep-rules",
+			"packageNameTemplate": "semgrep/semgrep-rules",
+			"datasourceTemplate": "custom.semgrep-rules",
+			"versioningTemplate": "regex:^[a-f0-9]{40} # (?<patch>[0-9]{14})$"
 		}
 	],
 	"lockFileMaintenance": {
 		"enabled": true,
-		"schedule": ["before 4am on monday"]
+		"schedule": ["* * * * 1"]
+	},
+	"schedule": ["* * * * 1"],
+	"customDatasources": {
+		"semgrep-rules": {
+			"defaultRegistryUrlTemplate": "https://api.github.com/repos/semgrep/semgrep-rules/commits?sha=develop&per_page=100",
+			"transformTemplates": [
+				"{\"releases\": [$.{\"version\": sha & \" # \" & $replace(commit.committer.date, /[^0-9]/, \"\"), \"releaseTimestamp\": commit.committer.date}]}"
+			]
+		}
 	}
 }
