@@ -16,7 +16,9 @@ Released: Unreleased
 - Review selected titles before adding them to Sonarr and Radarr. Check matches,
   exclude titles and see how many distinct entries will be created. Existing
   entries are skipped, not edited. Stop remaining additions or review failures
-  separately. (#192, direct additions only)
+  separately. (#192)
+- Choose **Add season** to review a full AniList release quarter for Sonarr
+  and Radarr without scrolling through every result. (#192)
 - Filter the review by format and season year. (#194)
 - Review and send Seerr movie and TV requests from AniList. Shared seasons
   count once. Check the requester, quota and missing seasons before sending,

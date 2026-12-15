@@ -6,12 +6,18 @@ import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { browser } from "wxt/browser";
 import { scanBrowseCardTargets } from "@/content/browse/use-browse-card-targets";
+import { parseAniListId } from "@/anilist/types";
 import type { Ani2arrApi } from "@/rpc";
+import { createError } from "@/shared/errors/error-utils";
+import { ErrorCode } from "@/shared/errors/error.types";
 import { anilistBrowseAdapter } from "./adapter";
 import { BrowseActions } from "./browse-actions";
 
 const setAnimeHidden = vi.fn<Ani2arrApi["setAnimeHidden"]>();
-vi.mock("@/rpc", () => ({ getAni2arrApi: () => ({ setAnimeHidden }) }));
+const fetchAniListSeason = vi.fn<Ani2arrApi["fetchAniListSeason"]>();
+vi.mock("@/rpc", () => ({
+	getAni2arrApi: () => ({ setAnimeHidden, fetchAniListSeason }),
+}));
 const review = vi.fn();
 let client: QueryClient;
 let page: HTMLElement;
@@ -96,6 +102,32 @@ function button(label: string, scope = toolbar) {
 	return target;
 }
 
+async function settle(action: () => void) {
+	await act(async () => {
+		action();
+		await vi.advanceTimersByTimeAsync(1);
+	});
+}
+
+function setField(label: string, value: string) {
+	const field = [
+		...toolbar.querySelectorAll<HTMLInputElement | HTMLSelectElement>(
+			"input, select",
+		),
+	].find((node) => node.getAttribute("aria-label") === label);
+	if (!field) throw new Error(`Missing field: ${label}`);
+	const prototype = Object.getPrototypeOf(field) as object;
+	act(() => {
+		Object.getOwnPropertyDescriptor(prototype, "value")?.set?.call(
+			field,
+			value,
+		);
+		field.dispatchEvent(new Event("input", { bubbles: true }));
+		field.dispatchEvent(new Event("change", { bubbles: true }));
+	});
+	return field;
+}
+
 function checkbox(scope: HTMLElement) {
 	const input = scope.querySelector("input");
 	if (!input) throw new Error("Missing selection control");
@@ -171,7 +203,7 @@ it("keeps unique selected snapshots across append, clear loaded, review and remo
 	const duplicate = addCard(grid(), 1);
 	const b = addCard(results, 2);
 	render();
-	expect(page.querySelector("input")).toBeNull();
+	expect(page.querySelector('input[type="checkbox"]')).toBeNull();
 	act(() => button("Select").click());
 	act(() => checkbox(a.item).click());
 	expect(checkbox(duplicate.item).checked).toBe(true);
@@ -246,7 +278,7 @@ it("forgets detached selections on a remote hide during review, clear selection,
 	expect(toolbar.textContent).toContain("0 selected");
 	act(() => button("Select loaded").click());
 	render({}, false, "anime?year=2026");
-	expect(page.querySelector("input")).toBeNull();
+	expect(page.querySelector('input[type="checkbox"]')).toBeNull();
 	expect(setAnimeHidden).not.toHaveBeenCalled();
 });
 
@@ -291,4 +323,101 @@ it("announces a failed hide without suppressing the card or losing selection", a
 	);
 	expect(a.item.dataset.a2aHidden).toBeUndefined();
 	expect(checkbox(a.item).checked).toBe(true);
+});
+
+it("reviews a complete season independently of loaded cards and selection, without hidden titles", async () => {
+	vi.setSystemTime(new Date(2026, 11, 15));
+	const a = addCard(grid(), 1);
+	render({ 2: "Anime 2" });
+	expect(toolbar.querySelector("select")?.value).toBe("FALL");
+	expect(
+		toolbar.querySelector("input[type=number]")?.getAttribute("value"),
+	).toBe("2026");
+	setField("Season year", "1899");
+	expect(button("Add season").disabled).toBe(true);
+	setField("Season", "SPRING");
+	setField("Season year", "2031");
+
+	fetchAniListSeason.mockRejectedValueOnce(new Error("page 3 failed"));
+	await settle(() => button("Add season").click());
+	expect(fetchAniListSeason).toHaveBeenLastCalledWith("SPRING", 2031);
+	expect(toolbar.querySelector('[role="alert"]')?.textContent).toContain(
+		"Could not load the complete season",
+	);
+	fetchAniListSeason.mockRejectedValueOnce(
+		createError(
+			ErrorCode.API_ERROR,
+			"AniList rate limit exceeded",
+			"AniList rate limit reached. Wait 42 seconds before trying again.",
+			{ status: 429 },
+		),
+	);
+	await settle(() => button("Add season").click());
+	expect(toolbar.querySelector('[role="alert"]')?.textContent).toBe(
+		"AniList rate limit reached. Wait 42 seconds before trying again. Nothing was added.",
+	);
+	fetchAniListSeason.mockResolvedValueOnce([
+		{ anilistId: parseAniListId(2), title: "Anime 2", format: "TV" },
+	]);
+	await settle(() => button("Add season").click());
+	expect(toolbar.textContent).toContain("No titles to review for Spring 2031.");
+	expect(review).not.toHaveBeenCalled();
+
+	fetchAniListSeason.mockResolvedValueOnce([
+		{ anilistId: parseAniListId(2), title: "Anime 2", format: "TV" },
+		{ anilistId: parseAniListId(3), title: "Anime 3", format: "MOVIE" },
+		{ anilistId: parseAniListId(4), title: "Anime 4", format: null },
+	]);
+	await settle(() => button("Add season").click());
+	expect(review).toHaveBeenCalledExactlyOnceWith({
+		destination: "library",
+		sources: [
+			{ anilistId: parseAniListId(3), title: "Anime 3", format: "MOVIE" },
+			{ anilistId: parseAniListId(4), title: "Anime 4", format: null },
+		],
+	});
+	expect(a.item.querySelector("input")).toBeNull();
+	render({ 2: "Anime 2" }, true);
+	render({ 2: "Anime 2" });
+	expect(document.activeElement).toBe(button("Add season"));
+});
+
+it("drops a season result that arrives after review opens or the page changes", async () => {
+	addCard(grid(), 1);
+	const first =
+		Promise.withResolvers<
+			Awaited<ReturnType<Ani2arrApi["fetchAniListSeason"]>>
+		>();
+	const second =
+		Promise.withResolvers<
+			Awaited<ReturnType<Ani2arrApi["fetchAniListSeason"]>>
+		>();
+	fetchAniListSeason
+		.mockReturnValueOnce(first.promise)
+		.mockReturnValueOnce(second.promise);
+	render();
+	await settle(() => button("Add season").click());
+	expect(button("Loading season…").disabled).toBe(true);
+	act(() => button("Select").click());
+	act(() => button("Select loaded").click());
+	act(() => button("Review 1 title").click());
+	render({}, true);
+	await settle(() =>
+		first.resolve([
+			{ anilistId: parseAniListId(5), title: "Anime 5", format: "TV" },
+		]),
+	);
+	render();
+	expect(button("Add season").disabled).toBe(false);
+	await settle(() => button("Add season").click());
+	render({}, false, "anime?year=2026");
+	await settle(() =>
+		second.resolve([
+			{ anilistId: parseAniListId(6), title: "Anime 6", format: "TV" },
+		]),
+	);
+	expect(review).toHaveBeenCalledExactlyOnceWith({
+		destination: "library",
+		sources: [{ anilistId: parseAniListId(1), title: "Anime 1", format: null }],
+	});
 });

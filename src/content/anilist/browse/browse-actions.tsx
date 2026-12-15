@@ -1,11 +1,25 @@
 import { EyeOff } from "lucide-react";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import {
+	type RefObject,
+	useEffect,
+	useLayoutEffect,
+	useMemo,
+	useRef,
+	useState,
+} from "react";
 import { createPortal } from "react-dom";
-import type { AniListId } from "@/anilist/types";
+import {
+	ANILIST_SEASONS,
+	isAniListSeason,
+	type AniListId,
+	type AniListSeason,
+} from "@/anilist/types";
 import { BROWSE_OVERLAY_CONTAINER_CLASS } from "@/content/browse/types";
 import type { BrowseCardTarget } from "@/content/browse/use-browse-card-targets";
+import { useAniListSeason } from "@/queries/anilist";
 import { useOnHide, useSetAnimeHidden } from "@/queries/hidden-anime";
 import type { BulkSource } from "@/rpc/bulk";
+import { normalizeError } from "@/shared/errors/error-utils";
 import Button from "@/shared/ui/primitives/button";
 
 export interface ReviewSelection {
@@ -111,6 +125,120 @@ function selectionSnapshot(
 
 	return { selected, loaded, hiddenIds };
 }
+
+function currentSeason() {
+	const now = new Date();
+	const month = now.getMonth();
+	return {
+		season: ANILIST_SEASONS[Math.floor(month / 3)] ?? "WINTER",
+		year: String(now.getFullYear()),
+	};
+}
+
+function seasonLabel(season: AniListSeason) {
+	return season.charAt(0) + season.slice(1).toLowerCase();
+}
+
+// Unmounting on review or navigation drops a pending result. The full season
+// opens review only after every page loads.
+function AddSeason({
+	hidden,
+	buttonRef,
+	onReview,
+}: {
+	hidden: Record<number, string>;
+	buttonRef: RefObject<HTMLButtonElement | null>;
+	onReview: (sources: BulkSource[]) => void;
+}) {
+	const fetchSeason = useAniListSeason();
+	const latestHidden = useRef(hidden);
+	useLayoutEffect(() => {
+		latestHidden.current = hidden;
+	}, [hidden]);
+	const [choice, setChoice] = useState(currentSeason);
+	const [empty, setEmpty] = useState<string | null>(null);
+	const year = Number(choice.year);
+	const validYear = /^\d{4}$/.test(choice.year) && year >= 1900 && year <= 2099;
+	const pending = fetchSeason.isPending;
+	const seasonError = fetchSeason.error && normalizeError(fetchSeason.error);
+
+	function submit() {
+		if (!validYear || pending) return;
+		const label = `${seasonLabel(choice.season)} ${year}`;
+		setEmpty(null);
+		fetchSeason.mutate(
+			{ season: choice.season, year },
+			{
+				onSuccess: (sources) => {
+					const visible = sources.filter(
+						(source) => latestHidden.current[source.anilistId] === undefined,
+					);
+					if (visible.length > 0) onReview(visible);
+					else setEmpty(`No titles to review for ${label}.`);
+				},
+			},
+		);
+	}
+
+	return (
+		<form
+			aria-label="Add season"
+			className="flex flex-wrap items-center gap-1"
+			onSubmit={(event) => {
+				event.preventDefault();
+				submit();
+			}}
+		>
+			<select
+				aria-label="Season"
+				className="h-8 rounded-md border border-border-primary bg-bg-secondary px-2"
+				value={choice.season}
+				disabled={pending}
+				onChange={(event) => {
+					const season = event.currentTarget.value;
+					if (isAniListSeason(season)) setChoice({ ...choice, season });
+				}}
+			>
+				{ANILIST_SEASONS.map((season) => (
+					<option key={season} value={season}>
+						{seasonLabel(season)}
+					</option>
+				))}
+			</select>
+			<input
+				aria-label="Season year"
+				className="h-8 w-20 rounded-md border border-border-primary bg-bg-secondary px-2"
+				type="number"
+				min={1900}
+				max={2099}
+				value={choice.year}
+				disabled={pending}
+				onChange={(event) =>
+					setChoice({ ...choice, year: event.currentTarget.value })
+				}
+			/>
+			<Button
+				type="submit"
+				ref={buttonRef}
+				size="sm"
+				variant="secondary"
+				disabled={!validYear || pending}
+			>
+				{pending ? "Loading season…" : "Add season"}
+			</Button>
+			{seasonError && (
+				<span role="alert">
+					{seasonError.details?.status === 429
+						? seasonError.userMessage
+						: "Could not load the complete season."}{" "}
+					Nothing was added.
+				</span>
+			)}
+			{empty && <span role="status">{empty}</span>}
+		</form>
+	);
+}
+
 export function BrowseActions({
 	targets,
 	hidden,
@@ -134,7 +262,8 @@ export function BrowseActions({
 	const modeButton = useRef<HTMLButtonElement>(null);
 	const reviewButton = useRef<HTMLButtonElement>(null);
 	const seerrButton = useRef<HTMLButtonElement>(null);
-	const reviewing = useRef<ReviewSelection["destination"] | null>(null);
+	const seasonButton = useRef<HTMLButtonElement>(null);
+	const reviewing = useRef<RefObject<HTMLButtonElement | null> | null>(null);
 	const pending = mutation.isPending ? mutation.variables : null;
 	const effectiveHidden = pending?.title
 		? { ...hidden, [pending.anilistId]: pending.title }
@@ -163,10 +292,7 @@ export function BrowseActions({
 
 	useLayoutEffect(() => {
 		if (!inactive && reviewing.current) {
-			const review =
-				reviewing.current === "seerr"
-					? seerrButton.current
-					: reviewButton.current;
+			const review = reviewing.current.current;
 			reviewing.current = null;
 			if (review && !review.disabled) review.focus();
 			else modeButton.current?.focus();
@@ -205,7 +331,7 @@ export function BrowseActions({
 		effectiveHidden,
 	);
 	function review(destination: ReviewSelection["destination"]) {
-		reviewing.current = destination;
+		reviewing.current = destination === "seerr" ? seerrButton : reviewButton;
 		onReview({ sources: withLoadedCovers(selected, targets), destination });
 	}
 
@@ -301,6 +427,14 @@ export function BrowseActions({
 					>
 						{selection ? "Cancel" : "Select"}
 					</Button>
+					<AddSeason
+						hidden={effectiveHidden}
+						buttonRef={seasonButton}
+						onReview={(sources) => {
+							reviewing.current = seasonButton;
+							onReview({ sources, destination: "library" });
+						}}
+					/>
 					{selection && (
 						<>
 							<span role="status">

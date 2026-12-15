@@ -112,7 +112,7 @@ CSRF validation. Advanced API-key mode does not bypass CSRF-protected writes.
 
 ### 3. AniList GraphQL
 
-ani2arr sends AniList IDs and related query parameters to `https://graphql.anilist.co` to fetch media metadata used for matching and display.
+ani2arr sends AniList IDs and related query parameters to `https://graphql.anilist.co` to fetch media metadata used for matching and display. **Add season** sends the selected quarter and year to AniList and requests each page of results for that review. ani2arr does not save a season catalog.
 
 ### 4. The public Jikan API
 

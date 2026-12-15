@@ -16,7 +16,7 @@ import type {
 	BulkResult,
 	BulkSource,
 } from "./bulk";
-import type { AniListId, AniListMedia } from "@/anilist/types";
+import type { AniListId, AniListMedia, AniListSeason } from "@/anilist/types";
 import type { SourceIdentity } from "@/mapping/source-identity";
 import type { MyAnimeListId } from "@/myanimelist/types";
 import { normalizeError } from "@/shared/errors/error-utils";
@@ -96,6 +96,10 @@ export interface Ani2arrApi {
 	updateSonarrSeries(input: UpdateSonarrInput): Promise<SonarrSeries>;
 	updateRadarrMovie(input: UpdateRadarrInput): Promise<RadarrMovie>;
 	fetchAniListMedia(anilistId: AniListId): Promise<AniListMedia | null>;
+	fetchAniListSeason(
+		season: AniListSeason,
+		year: number,
+	): Promise<BulkSource[]>;
 	getMappingIdentities(ids: AniListId[]): Promise<MappingIdentity[]>;
 	updatePublicOptions(input: PublicOptionsUpdate): Promise<{ ok: true }>;
 	saveProviderConnection(

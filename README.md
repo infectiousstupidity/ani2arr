@@ -47,6 +47,8 @@ On [Browse anime](https://anilist.co/search/anime), hover or focus a card to hid
 
 Choose **Select** to pick titles, or **Select loaded** to select the cards already loaded on this page. This does not fetch an entire season. New results stay unselected. Changing the search or leaving selection mode clears your selection.
 
+Pick a past, current or upcoming season and year, then choose **Add season** to review titles for Sonarr and Radarr. ani2arr checks every page of AniList results, regardless of the cards loaded in your browser. It skips hidden titles and titles AniList marks as adult. If a page fails or repeats, try again. No titles are added until you confirm the review.
+
 In review, narrow the selection by format or AniList season year. Multiple values within one filter match any of those values. When both filters are active, titles must match both. A title missing a required value is marked **Unverified** and left out. **Clear filters** keeps manual exclusions. Filters use local metadata, not a new AniList search.
 
 Review the matches and monitoring settings before adding. Two installments may create just one Sonarr series, which can include episodes from hidden titles. Existing entries are never edited. Radarr won't monitor collections, and immediate searches are off unless you opt in for this run. Only existing tags are supported.

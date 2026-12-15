@@ -21,6 +21,13 @@ export function parseAniListId(value: unknown): AniListId {
 export const parseAniListIdOrNull = (value: unknown): AniListId | null =>
 	isAniListId(value) ? value : null;
 
+export const ANILIST_SEASONS = ["WINTER", "SPRING", "SUMMER", "FALL"] as const;
+
+export type AniListSeason = (typeof ANILIST_SEASONS)[number];
+
+export const isAniListSeason = (value: unknown): value is AniListSeason =>
+	ANILIST_SEASONS.includes(value as AniListSeason);
+
 export interface AniListTitles {
 	romaji?: string | undefined;
 	english?: string | undefined;
