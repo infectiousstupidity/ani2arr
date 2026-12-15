@@ -1,8 +1,8 @@
 /** React Query hooks for AniList media and metadata RPC reads. */
 // src/queries/anilist.ts
 
-import { keepPreviousData, useQuery } from "@tanstack/react-query";
-import type { AniListId, AniListMedia } from "@/anilist/types";
+import { keepPreviousData, useMutation, useQuery } from "@tanstack/react-query";
+import type { AniListId, AniListMedia, AniListSeason } from "@/anilist/types";
 import { getAni2arrApi } from "@/rpc";
 import type { ExtensionError } from "@/shared/errors/error.types";
 import type { GetAniListMetadataOutput } from "@/rpc/types";
@@ -52,3 +52,14 @@ export const useAniListMetadataBatch = (
 		refetchOnWindowFocus: false,
 	});
 };
+
+// Only a user action fetches a season. Nothing is cached or retried.
+export function useAniListSeason() {
+	return useMutation({
+		mutationFn: (input: { season: AniListSeason; year: number }) =>
+			getAni2arrApi().fetchAniListSeason(input.season, input.year),
+		networkMode: "always",
+		gcTime: 0,
+		retry: false,
+	});
+}

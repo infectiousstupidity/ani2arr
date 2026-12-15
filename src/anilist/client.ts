@@ -10,6 +10,7 @@ import {
 	type AniListMetadata,
 	type AniListMetadataBundle,
 	type AniListMetadataChunkRef,
+	type AniListSeason,
 	type AniListTitles,
 } from "@/anilist/types";
 
@@ -189,29 +190,49 @@ const parseRateLimitResetMs = (header: string | null): number | null => {
 	return Number.isFinite(seconds) && seconds > 0 ? seconds * 1000 : null;
 };
 
+const rateLimitDelayMs = (headers: Headers, now: number): number => {
+	const resetDelayMs =
+		(parseRateLimitResetMs(headers.get("X-RateLimit-Reset")) ?? now) - now;
+	return (
+		parseRetryAfterMs(headers.get("Retry-After"), now) ??
+		(resetDelayMs > 0 ? resetDelayMs : DEFAULT_ANILIST_RETRY_AFTER_MS)
+	);
+};
+
+const rateLimitError = (retryAfterMs: number): AniListError =>
+	new AniListError("AniList rate limit exceeded", {
+		status: 429,
+		retryAfterMs,
+	});
+
+// Shared by every AniList call in this context so callers stop sending requests
+// until AniList's window resets instead of each one hitting 429 again.
+let rateLimitedUntil = 0;
+
 async function postAniList(params: {
 	query: string;
 	variables: Record<string, unknown>;
 }): Promise<unknown> {
+	const cooldownMs = rateLimitedUntil - Date.now();
+	if (cooldownMs > 0) throw rateLimitError(cooldownMs);
+
 	const response = await fetch(ANILIST_GRAPHQL_API_URL, {
 		method: "POST",
 		headers: { "Content-Type": "application/json", Accept: "application/json" },
 		body: JSON.stringify(params),
 	});
 
+	const now = Date.now();
+	if (
+		response.status === 429 ||
+		response.headers.get("X-RateLimit-Remaining") === "0"
+	) {
+		rateLimitedUntil = now + rateLimitDelayMs(response.headers, now);
+	}
+
 	if (!response.ok) {
 		if (response.status === 429) {
-			const now = Date.now();
-			const resetDelayMs =
-				(parseRateLimitResetMs(response.headers.get("X-RateLimit-Reset")) ??
-					now) - now;
-			const retryAfterMs =
-				parseRetryAfterMs(response.headers.get("Retry-After"), now) ??
-				(resetDelayMs > 0 ? resetDelayMs : DEFAULT_ANILIST_RETRY_AFTER_MS);
-			throw new AniListError("AniList rate limit exceeded", {
-				status: 429,
-				retryAfterMs: Math.max(0, retryAfterMs),
-			});
+			throw rateLimitError(rateLimitedUntil - now);
 		}
 
 		throw new AniListError(`AniList API Error: ${response.status}`, {
@@ -316,4 +337,111 @@ export function parseMetadataBundle(
 		...(entries.length > 0 ? { entries } : {}),
 		...(chunks.length > 0 ? { chunks } : {}),
 	};
+}
+
+const SEASON_PAGE_SIZE = 50;
+const SEASON_MAX_PAGES = 40;
+
+// Sorting by ID keeps page boundaries stable while AniList data changes.
+const FETCH_SEASON_PAGE_QUERY = `
+  query FetchSeasonPage($season: MediaSeason!, $seasonYear: Int!, $page: Int!, $perPage: Int!) {
+    Page(page: $page, perPage: $perPage) {
+      pageInfo { currentPage hasNextPage }
+      media(season: $season, seasonYear: $seasonYear, type: ANIME, isAdult: false, sort: ID) {
+        id
+        type
+        isAdult
+        season
+        seasonYear
+        format
+        title { romaji english native }
+        coverImage { large medium }
+      }
+    }
+  }
+`;
+
+function parseSeasonEntry(
+	value: unknown,
+	season: AniListSeason,
+	year: number,
+): AniListMetadata {
+	const raw = asRecord(value);
+	if (
+		!raw ||
+		!isAniListId(raw.id) ||
+		raw.type !== "ANIME" ||
+		raw.isAdult !== false ||
+		raw.season !== season ||
+		raw.seasonYear !== year
+	) {
+		throw new AniListError("AniList returned an invalid season entry");
+	}
+
+	return {
+		id: raw.id,
+		titles: normalizeTitles(raw.title),
+		seasonYear: year,
+		format: parseAnimeFormat(raw.format),
+		coverImage: normalizeMetadataCover(raw.coverImage),
+	};
+}
+
+function parseSeasonPage(
+	payload: unknown,
+	season: AniListSeason,
+	year: number,
+	page: number,
+): { media: AniListMetadata[]; hasNextPage: boolean } {
+	assertNoGraphqlErrors(payload);
+
+	const pageData = asRecord(asRecord(asRecord(payload)?.data)?.Page);
+	const pageInfo = asRecord(pageData?.pageInfo);
+	const media = pageData?.media;
+	const hasNextPage = pageInfo?.hasNextPage;
+	if (
+		!Array.isArray(media) ||
+		pageInfo?.currentPage !== page ||
+		typeof hasNextPage !== "boolean"
+	) {
+		throw new AniListError(`AniList returned an invalid season page ${page}`);
+	}
+	if (media.length > SEASON_PAGE_SIZE) {
+		throw new AniListError(`AniList returned an oversized season page ${page}`);
+	}
+	if (hasNextPage && media.length !== SEASON_PAGE_SIZE) {
+		throw new AniListError(`AniList returned a partial season page ${page}`);
+	}
+	if (page > 1 && media.length === 0) {
+		throw new AniListError(`AniList returned an empty season page ${page}`);
+	}
+
+	return {
+		media: media.map((entry) => parseSeasonEntry(entry, season, year)),
+		hasNextPage,
+	};
+}
+
+/** Reads every non-adult anime in a season, failing instead of returning an incomplete list. */
+export async function fetchAniListSeasonEntries(
+	season: AniListSeason,
+	year: number,
+): Promise<AniListMetadata[]> {
+	const entries = new Map<AniListId, AniListMetadata>();
+	for (let page = 1; page <= SEASON_MAX_PAGES; page += 1) {
+		const payload = await postAniList({
+			query: FETCH_SEASON_PAGE_QUERY,
+			variables: { season, seasonYear: year, page, perPage: SEASON_PAGE_SIZE },
+		});
+		const result = parseSeasonPage(payload, season, year, page);
+		const previousSize = entries.size;
+		for (const entry of result.media) {
+			if (!entries.has(entry.id)) entries.set(entry.id, entry);
+		}
+		if (result.media.length > 0 && entries.size === previousSize) {
+			throw new AniListError(`AniList repeated season page ${page}`);
+		}
+		if (!result.hasNextPage) return [...entries.values()];
+	}
+	throw new AniListError("AniList season has too many pages");
 }

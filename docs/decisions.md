@@ -12,6 +12,11 @@
   boundary: content scripts can read extension local storage.
 - Share Sonarr/Radarr code through plain values where behavior is identical;
   keep their library caches and RPC handlers separate intentionally.
+- **Add season** uses AniList’s [advanced browse query](https://docs.anilist.co/guide/graphql/queries/media#advanced-browse-page)
+  for one user-selected quarter. Keep this an interactive search, not a
+  scheduled import or stored catalog: the [API terms](https://docs.anilist.co/guide/terms-of-use)
+  prohibit mass collection. Follow [pagination](https://docs.anilist.co/guide/graphql/pagination)
+  via `hasNextPage`, not the unreliable totals.
 - Anti-churn: optimize for the smallest understandable resulting codebase.
   Every change must provide a concrete benefit and avoid unnecessary code,
   abstractions, dependencies and tests. Net line growth is acceptable when
