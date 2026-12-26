@@ -118,6 +118,10 @@ Release assets on GitHub include SHA256 checksums for manual verification.
 7. Open AniList, AniChart, or MyAnimeList.
 8. Use the ani2arr actions shown on supported pages.
 
+Use the final URL for each provider, including any reverse-proxy base path
+(for example, `https://media.example/sonarr`). ani2arr does not follow provider
+redirects, including HTTP-to-HTTPS redirects or redirects on the same host.
+
 ## Screenshots
 
 | AniList anime page                                                                                                                                                                                                             | AniList browse                                                                                                                                                                          | AniChart browse                                                                                                                                                                             |

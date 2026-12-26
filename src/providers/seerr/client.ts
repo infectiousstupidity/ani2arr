@@ -320,6 +320,7 @@ export class SeerrClient {
 			...fetchOptions,
 			headers,
 			credentials: connection.auth.mode === "session" ? "include" : "omit",
+			redirect: "error",
 			referrerPolicy: "no-referrer",
 			signal,
 			...(body === undefined ? {} : { body }),
