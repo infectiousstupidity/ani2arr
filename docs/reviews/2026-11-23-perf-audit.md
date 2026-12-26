@@ -1,5 +1,8 @@
 # ani2arr performance audit — 2026-11-23
 
+> **Historical snapshot.** The measurements and worktree status below describe the audited revision.
+> See [#126](https://github.com/infectiousstupidity/ani2arr/issues/126) for outcomes and [current decisions](../decisions.md) for guidance.
+
 Baseline commit: `50372dd`. Changes are uncommitted.
 
 ## How the numbers were taken
