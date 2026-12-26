@@ -70,6 +70,28 @@ describe("parseMyAnimeListBrowseCard", () => {
 		});
 	});
 
+	it.each([
+		{ label: "Movie", episodes: "(1 eps)", format: "MOVIE" },
+		{ label: "TV", episodes: "", format: "TV" },
+	])("reads $label from Search All results", ({ label, episodes, format }) => {
+		const card = getCardFixture(
+			`<div id="anime"></div><article><div class="list">
+				${animeLink(1, { imageAlt: "Poster" })}
+				<div class="information">
+					<div class="title">${animeLink(1, { title: "Example" })}<a>add</a></div>
+					<div><a href="/topanime.php?type=${label.toLowerCase()}">${label}</a>
+						${episodes}<br>Scored N/A<br>100 members</div>
+				</div>
+			</div></article>`,
+			"#anime + article > .list",
+		);
+
+		expect(parseMyAnimeListBrowseCard(card)).toMatchObject({
+			title: "Example",
+			format,
+		});
+	});
+
 	it("uses only an image-bearing autocomplete anchor", () => {
 		const card = getCardFixture(
 			`<div id="advancedSearchResultList"><div><div>
