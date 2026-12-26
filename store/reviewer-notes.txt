@@ -1,0 +1,5 @@
+Build the Firefox package from the attached sources using SOURCE_CODE_REVIEW.md at the archive root. PRIVACY.md describes the external requests and permissions.
+
+Open the extension's settings to configure a test Sonarr, Radarr or Seerr instance. These services are self-hosted; there is no central ani2arr account. Use a disposable library for testing. Open an anime page on AniList or MyAnimeList to check the match. Confirming an add or request changes the configured server.
+
+AniList GraphQL, Jikan and public AniBridge mappings provide metadata and IDs. The user grants access to their own server origins at setup. Seerr can use an existing browser session. Optional cookie access is for reading the XSRF-TOKEN on the configured Seerr server when CSRF protection requires it, not for reading a login cookie.

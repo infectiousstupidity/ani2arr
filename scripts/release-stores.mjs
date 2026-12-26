@@ -118,6 +118,8 @@ export function submissionArgs(browser, mode, version, env) {
 					`${stem}-firefox.zip`,
 					"--firefox-sources-zip",
 					`${stem}-sources.zip`,
+					"--firefox-amo-metadata-file",
+					".output/release/store/firefox-version.json",
 				]
 			: [
 					"--chrome-api-version",
@@ -145,15 +147,16 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
 		const { version } = JSON.parse(readFileSync("package.json", "utf8"));
 		const args = submissionArgs(browser, mode, version, process.env);
 		let published;
+		let listing;
 		if (browser === "firefox") {
-			assert.ok(
-				process.env.FIREFOX_JWT_ISSUER && process.env.FIREFOX_JWT_SECRET,
-				"Missing Mozilla API credentials",
+			// Scheduled XPI verification runs without npm dependencies.
+			const { planFirefox } = await import("./release-amo.mjs");
+			const desired = JSON.parse(
+				readFileSync(".output/release/store/firefox-listing.json", "utf8"),
 			);
-			const response = await get(amo);
-			const addon = await response.json();
-			assert.equal(addon.guid, firefoxId);
-			published = [addon.current_version.version];
+			listing = await planFirefox(amo, firefoxId, desired);
+			report(listing.summary);
+			published = [listing.version];
 		} else {
 			published = await checkChrome(version, false);
 		}
@@ -170,5 +173,9 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
 		report(
 			`${browser} ${version}: ${mode === "check" ? "dry run passed, nothing uploaded" : "submitted for review, publication not yet verified"}.`,
 		);
+		if (mode === "submit" && listing) {
+			await listing.apply();
+			report("Firefox listing synchronized.");
+		}
 	}
 }

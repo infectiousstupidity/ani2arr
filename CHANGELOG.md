@@ -6,6 +6,17 @@ All notable user-facing changes to ani2arr are documented in this file.
 
 Released: Unreleased
 
+### Highlights
+
+Use Sonarr, Radarr and Seerr on MyAnimeList anime pages and listings. On
+AniList, you can now hide titles, review a selection or an entire season,
+and send multiple additions or requests in one go.
+
+The update migrates your settings and mappings. If a movie had different
+Radarr and Seerr overrides, the Radarr choice wins. Firefox may prompt for
+access to Jikan for MyAnimeList lookups. Cookie access is optional and only
+needed for Seerr servers that require CSRF protection.
+
 ### Added
 
 - Hide titles on AniList anime search and browse pages without changing your
