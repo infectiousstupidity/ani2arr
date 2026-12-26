@@ -110,8 +110,6 @@ if (import.meta.main) {
 	}
 	writeFileSync(path.join(bundle, "SHA256SUMS.txt"), `${sums.join("\n")}\n`);
 	writeFileSync(path.join(bundle, "notes.md"), notes);
-	console.log(
-		`Verified v${version} and reproduced the Firefox build.`,
-		...sums,
-	);
+	console.log("Verified v%s and reproduced the Firefox build.", version);
+	console.log(sums.join("\n"));
 }
