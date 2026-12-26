@@ -73,7 +73,7 @@ async function mountAnimePageUI({
 		position: "inline",
 		anchor: ACTIONS_HOST_SELECTOR,
 		append: "after",
-		onMount: (uiContainer, _shadow, shadowHost): Root => {
+		onMount: (uiContainer): Root => {
 			const pageData = readAnimePageData(document);
 			const target: AnimePageTarget = {
 				source,
@@ -83,14 +83,8 @@ async function mountAnimePageUI({
 			Object.assign(uiContainer.style, {
 				width: "300px",
 				maxWidth: "100%",
-			});
-			Object.assign(shadowHost.style, {
-				display: "block",
-				position: "static",
-				clear: "both",
-				width: "100%",
-				maxWidth: "300px",
-				margin: "8px 0 0",
+				// WXT resets host margins. Keep the actions below MAL's first-run tip.
+				paddingTop: "16px",
 			});
 
 			const root = createRoot(uiContainer);

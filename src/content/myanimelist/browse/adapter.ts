@@ -74,6 +74,13 @@ function findPosterLink(card: Element): HTMLAnchorElement | null {
 }
 
 function parseFormat(card: Element) {
+	if (card.matches(GENERAL_SEARCH_CARD_SELECTOR)) {
+		const formatLink = card.querySelector(
+			".information a[href*='/topanime.php?type=']",
+		);
+		return parseAnimeFormatLabel(formatLink?.textContent);
+	}
+
 	const raw = cleanText(
 		card.querySelector<HTMLElement>(".info .item")?.textContent ??
 			card.querySelector<HTMLElement>(".information")?.textContent,
