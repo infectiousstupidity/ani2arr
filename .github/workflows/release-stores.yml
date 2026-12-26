@@ -2,6 +2,11 @@ name: Release stores
 
 on:
   workflow_call:
+    secrets:
+      FIREFOX_JWT_ISSUER:
+        required: true
+      FIREFOX_JWT_SECRET:
+        required: true
     inputs:
       artifact:
         type: string
@@ -78,8 +83,12 @@ jobs:
         env:
           BROWSER: ${{ matrix.browser }}
           MODE: ${{ inputs.publish && 'submit' || 'check' }}
-          FIREFOX_JWT_ISSUER: ${{ secrets.FIREFOX_JWT_ISSUER }}
-          FIREFOX_JWT_SECRET: ${{ secrets.FIREFOX_JWT_SECRET }}
+          FIREFOX_JWT_ISSUER: >-
+            ${{ matrix.browser == 'firefox' &&
+            secrets.FIREFOX_JWT_ISSUER || '' }}
+          FIREFOX_JWT_SECRET: >-
+            ${{ matrix.browser == 'firefox' &&
+            secrets.FIREFOX_JWT_SECRET || '' }}
           CHROME_PUBLISHER_ID: ${{ vars.CHROME_PUBLISHER_ID }}
           CHROME_SERVICE_ACCOUNT_ACCESS_TOKEN: >-
             ${{ steps.google.outputs.access_token }}

@@ -115,6 +115,10 @@ jobs:
       contents: read
       id-token: write
     uses: ./.github/workflows/release-stores.yml
+    # Even environment-only secrets must be passed to a reusable workflow.
+    secrets:
+      FIREFOX_JWT_ISSUER: ${{ secrets.FIREFOX_JWT_ISSUER }}
+      FIREFOX_JWT_SECRET: ${{ secrets.FIREFOX_JWT_SECRET }}
     with:
       artifact: ${{ needs.package.outputs.artifact }}
       publish: false
@@ -152,6 +156,9 @@ jobs:
       contents: read
       id-token: write
     uses: ./.github/workflows/release-stores.yml
+    secrets:
+      FIREFOX_JWT_ISSUER: ${{ secrets.FIREFOX_JWT_ISSUER }}
+      FIREFOX_JWT_SECRET: ${{ secrets.FIREFOX_JWT_SECRET }}
     with:
       artifact: ${{ needs.package.outputs.artifact }}
       publish: true

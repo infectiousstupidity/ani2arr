@@ -99,26 +99,42 @@ manual run cannot submit anything. A person or agent follows the same steps.
 
 ### One-time setup
 
-1. Protect `main`. Add active tag rules for `v*`: restrict creation to release
-   maintainers and prevent updates and deletions. Tagging is approval. Only
-   tag a reviewed commit; local Git credentials must be allowed to create
-   tags. A push from Actions using its built-in token won't start Release.
-2. Create GitHub environments `firefox` and `chrome` before running store checks.
-   Allow only branch `main` and tags `v*`. Set credentials at environment level,
-   not in the repository, the working tree, or agent prompts. If using required
-   reviewers, each environment job (including status checks) needs approval.
-3. In `firefox` save [Mozilla API credentials](https://addons.mozilla.org/developers/addon/api/key/)
-   as secrets `FIREFOX_JWT_ISSUER` and `FIREFOX_JWT_SECRET`. The existing
-   listed add-on uses the Gecko ID in `wxt.config.ts`.
-4. Enable the Chrome Web Store API, link a dedicated [service account](https://developer.chrome.com/docs/webstore/service-accounts)
-   to the existing publisher and configure [Google Workload Identity Federation](https://github.com/google-github-actions/auth#setup)
-   through that service account. Restrict trust to this repository's numeric
-   ID, the `chrome` environment, main or protected release tags, and the
-   `release-stores.yml` and `release-verify.yml` job workflows. Grant only this
-   trusted identity permission to impersonate that account. Set environment
-   variables `GCP_WORKLOAD_IDENTITY_PROVIDER` (full provider resource name),
-   `GCP_SERVICE_ACCOUNT` (email) and `CHROME_PUBLISHER_ID` (not the item ID).
-   No private key or refresh token is needed.
+From a trusted checkout on Linux, with `gh` signed in as the repository owner,
+`jq` and `mise` installed, run:
+
+```sh
+bash scripts/setup-store-auth.sh
+```
+
+Use `--status` for a read-only check of the settings, not their validity.
+The script is specific to this repository. It checks both deployment
+environments and offers to protect an unprotected `main` from deletion and
+force pushes. Normal pushes stay enabled.
+
+1. Generate [Mozilla credentials](https://addons.mozilla.org/developers/addon/api/key/).
+   Paste the issuer and secret into the hidden `gh` prompts, never into chat.
+   They go directly to `FIREFOX_JWT_ISSUER` and `FIREFOX_JWT_SECRET` in the
+   `firefox` environment. Reruns skip existing secrets; replace a wrong or
+   expired pair with `gh secret set NAME --env firefox` for each name.
+2. Sign in to Google if prompted and confirm the account. The script uses
+   mise's Google Cloud CLI to create or resume `ani2arr-store-1005526840`,
+   enable the necessary APIs and configure a dedicated service account with
+   [short-lived credentials](https://github.com/google-github-actions/auth#setup)
+   for the Chrome release and verification jobs. It does not link billing,
+   create private keys or change your default project.
+3. In the [Chrome developer dashboard](https://chrome.google.com/webstore/devconsole/),
+   [link the displayed account](https://developer.chrome.com/docs/webstore/service-accounts)
+   and paste the publisher ID, not the extension ID. This grants authority
+   over all items owned by that publisher. **Stop if another service account
+   is already linked.** The script sets `GCP_SERVICE_ACCOUNT`,
+   `GCP_WORKLOAD_IDENTITY_PROVIDER` and `CHROME_PUBLISHER_ID` in `chrome`,
+   then runs the no-upload rehearsal. If Google permissions are still
+   propagating, wait a few minutes and rerun the same command.
+
+The repository already restricts `firefox` and `chrome` to branch `main` and
+release tags `v*.*.*`. Two active tag rulesets restrict creation to the owner
+and block updates and deletions. Keep these restrictions in place. Tagging
+is approval; push the tag as the owner, not with Actions' built-in token.
 
 ### Rehearse, then release
 
