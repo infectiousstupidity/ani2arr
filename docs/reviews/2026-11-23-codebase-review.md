@@ -1,5 +1,8 @@
 # ani2arr codebase review — 2026-11-23
 
+> **Historical snapshot.** Some findings were fixed or superseded after this review.
+> See [#126](https://github.com/infectiousstupidity/ani2arr/issues/126) for outcomes and [current decisions](../decisions.md) for guidance.
+
 ## 1. Header
 
 | Item | Value |

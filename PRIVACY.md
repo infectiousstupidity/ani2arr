@@ -3,7 +3,7 @@
 
 # ani2arr Privacy Policy
 
-Last updated: December 12, 2026
+Last updated: December 26, 2026
 
 ## Summary
 
@@ -44,6 +44,10 @@ ani2arr does not collect or store Seerr, Plex, Jellyfin, or Emby passwords. It
 also does not read, store, log, or return the Seerr session-cookie value.
 
 ## What ani2arr transmits
+
+Sonarr, Radarr, and Seerr requests do not follow HTTP redirects. This prevents
+the browser from resending provider requests and their credentials to a redirect
+destination. Configure the final URL, including any reverse-proxy base path.
 
 ani2arr may transmit data to the following destinations:
 

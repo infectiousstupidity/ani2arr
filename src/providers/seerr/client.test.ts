@@ -107,6 +107,7 @@ describe("SeerrClient", () => {
 		if (!request) throw new Error("Expected fetch request options.");
 		expect(request.credentials).toBe("include");
 		expect(request.referrerPolicy).toBe("no-referrer");
+		expect(request.redirect).toBe("error");
 		expect(new Headers(request.headers).has("X-Api-Key")).toBe(false);
 	});
 
@@ -118,6 +119,7 @@ describe("SeerrClient", () => {
 		const request = fetchMock.mock.calls[0]?.[1];
 		if (!request) throw new Error("Expected fetch request options.");
 		expect(request.credentials).toBe("omit");
+		expect(request.redirect).toBe("error");
 		expect(new Headers(request.headers).get("X-Api-Key")).toBe("secret");
 	});
 
@@ -193,6 +195,7 @@ describe("SeerrClient", () => {
 			throw new Error("Expected auth and media request options.");
 		}
 		expect(new Headers(authRequest.headers).has("X-XSRF-TOKEN")).toBe(false);
+		expect(mediaRequest.redirect).toBe("error");
 		expect(new Headers(mediaRequest.headers).get("X-XSRF-TOKEN")).toBe(
 			"xsrf-secret",
 		);

@@ -95,6 +95,7 @@ describe("ProviderApiClient", () => {
 		const request = fetchMock.mock.calls[0]?.[1];
 		if (!request) throw new Error("Expected fetch request options.");
 		expect(request.method).toBeUndefined();
+		expect(request.redirect).toBe("error");
 		expect(new Headers(request.headers).get("X-Api-Key")).toBe("secret");
 	});
 

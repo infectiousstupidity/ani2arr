@@ -111,6 +111,7 @@ export class ProviderApiClient {
 				...fetchOptions,
 				headers: this.buildHeaders(credentials, fetchOptions, body),
 				credentials: "omit",
+				redirect: "error",
 				referrerPolicy: "no-referrer",
 				signal: controller.signal,
 			};
