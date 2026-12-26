@@ -2,9 +2,9 @@
 
 All notable user-facing changes to ani2arr are documented in this file.
 
-## v2.2.0 - MyAnimeList support and AniList browse actions
+## v2.2.0 - MyAnimeList support, bulk actions and seasonal discovery
 
-Released: Unreleased
+Released: 2026-12-26
 
 ### Highlights
 
@@ -12,10 +12,14 @@ Use Sonarr, Radarr and Seerr on MyAnimeList anime pages and listings. On
 AniList, you can now hide titles, review a selection or an entire season,
 and send multiple additions or requests in one go.
 
-The update migrates your settings and mappings. If a movie had different
-Radarr and Seerr overrides, the Radarr choice wins. Firefox may prompt for
-access to Jikan for MyAnimeList lookups. Cookie access is optional and only
-needed for Seerr servers that require CSRF protection.
+Before upgrading, check your provider URLs. ani2arr no longer follows
+redirects. Use the final Sonarr, Radarr or Seerr URL, including any proxy
+path. If a movie has different Radarr and Seerr overrides,
+the automatic migration keeps only the Radarr choice. Note any Seerr choices
+you want to keep before updating.
+
+Firefox may ask for access to Jikan for MyAnimeList lookups. Cookie access
+is optional and only needed for Seerr servers that require CSRF protection.
 
 ### Added
 
@@ -41,10 +45,12 @@ needed for Seerr servers that require CSRF protection.
 - Added MyAnimeList source rows from the public AniBridge mapping files. For an
   entry whose source is MyAnimeList, the direct MyAnimeList mapping takes
   precedence.
-- Added a one-time storage migration that consolidates the mapping records and
-  settings written by earlier versions.
 
 ### Changed
+
+- To avoid forwarding credentials, provider requests reject redirects, even
+  on the same host or from HTTP to HTTPS. If a connection stops working, use
+  the final address, such as `https://media.example/sonarr`. (#153)
 
 - Mapping and settings storage now key entries by source identity (AniList or
   MyAnimeList) instead of AniList IDs only. Existing v2.1 data migrates on the
@@ -59,10 +65,10 @@ needed for Seerr servers that require CSRF protection.
   that were requested.
 - Updated dependencies to pass the security audit, and updated the build
   toolchain (Node.js and pnpm).
-- Permissions changed: `https://api.jikan.moe/*` is now required, the `cookies`
-  permission is now requested for Seerr CSRF support, and the AniList and
-  AniChart page origins are no longer declared as required hosts. Firefox prompts
-  for the new permissions after the update.
+- MyAnimeList metadata lookups require `https://api.jikan.moe/*`. The extension
+  still runs on AniList and AniChart, but no longer requests separate background
+  host access to those pages. Optional cookie access is requested only when
+  you choose **Enable CSRF support** after a Seerr rejection.
 
 ### Notes
 
@@ -75,10 +81,6 @@ needed for Seerr servers that require CSRF protection.
 - Keep the tab open. Stopping cannot undo an addition already sent. Verify
   uncertain results in the library before trying again. Browsers without the
   Navigation API require a separate confirmation for each addition.
-- Settings, mappings, and manual Seerr targets carry over through the automatic
-  migration; no reconfiguration is expected.
-- The version was bumped to a minor release because a new optional integration
-  was added with no user workflow removed.
 
 ## v2.1.0 - Seerr support added
 
