@@ -328,7 +328,7 @@ export default {
 		"use-isnan": "error",
 		"valid-typeof": "error",
 		"regexp/prefer-d": "warn",
-		// Rules without native parity. See docs/reviews/2026-12-14-oxc-migration.md.
+		// Keep the JS plugin for rules without a native Oxlint equivalent.
 		"unicorn-js/better-dom-traversing": "error",
 		"unicorn-js/consistent-compound-words": "error",
 		"unicorn-js/consistent-json-file-read": "error",

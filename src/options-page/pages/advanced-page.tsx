@@ -85,13 +85,14 @@ export const AdvancedPage = ({
 							configured Seerr host&apos;s XSRF-TOKEN.
 						</li>
 						<li>
-							AniList and AniChart content UI can show provider library status,
-							matched titles, saved defaults, root folders, quality profiles,
-							tags, and search candidates.
+							On AniList, AniChart, and MyAnimeList, ani2arr can show library
+							status, matched titles, saved defaults, root folders, quality
+							profiles, tags, and search results.
 						</li>
 						<li>
-							AniList metadata is fetched from AniList GraphQL and public
-							mapping files from GitHub release downloads.
+							ani2arr sends AniList IDs to AniList GraphQL and MyAnimeList IDs
+							to Jikan for metadata. It downloads public AniBridge mappings from
+							GitHub.
 						</li>
 					</ul>
 					<p className="mt-4 text-xs">

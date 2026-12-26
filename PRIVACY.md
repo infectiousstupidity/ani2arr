@@ -1,6 +1,3 @@
-<!-- Public privacy policy for ani2arr data storage, transmission, and permissions. -->
-<!-- PRIVACY.md -->
-
 # ani2arr Privacy Policy
 
 Last updated: December 26, 2026
@@ -57,17 +54,20 @@ ani2arr sends requests to the exact Sonarr and Radarr URLs entered by the user i
 
 - test Sonarr and Radarr connections
 - read quality profiles, root folders, tags, and library state
-- search for series or movie matches using AniList-derived lookup terms
+- search for series or movie matches
 - add or update series in Sonarr or movies in Radarr
 
 Requests to Sonarr or Radarr may include:
 
 - the relevant Sonarr or Radarr API key entered by the user
-- AniList-derived identifiers such as AniList IDs, TVDB IDs, and TMDB IDs
-- lookup/search terms derived from AniList titles, years, synonyms, and mapping information needed to find the correct series or movie
+- TVDB or TMDB IDs for the selected series or movie
+- search terms based on AniList or MyAnimeList titles, years, synonyms, and
+  mapping information
 - Sonarr or Radarr add or update settings chosen by the user
 
-Responses from Sonarr or Radarr may include local provider data used by ani2arr, such as library titles and statuses, root folders, quality profiles, tags, and search candidates. The content UI on AniList and AniChart pages may show related provider status, matched provider titles, saved default add settings, form choices, tags, and search candidates.
+Sonarr and Radarr can return library titles and status, root folders, quality
+profiles, tags, and search results. ani2arr may show this information and
+your saved add settings on AniList, AniChart, and MyAnimeList pages.
 
 If the user configures a provider URL that starts with `http://`, the provider API key is sent over cleartext HTTP to that configured host. ani2arr supports HTTP for localhost and trusted LAN setups, but HTTPS is recommended for any provider exposed beyond a trusted local network.
 
@@ -93,7 +93,7 @@ account.
 Seerr requests may include:
 
 - TMDB or TVDB media identifiers and selected seasons
-- search terms derived from AniList titles
+- search terms derived from AniList or MyAnimeList titles
 - the optional global Seerr API key when advanced API-key mode is used
 
 The global Seerr API key is a privileged server credential. If a configured
@@ -129,7 +129,9 @@ credentials, or cookies to Jikan.
 
 ### 5. Public mapping files hosted on GitHub
 
-ani2arr fetches public JSON mapping files from `https://github.com/anibridge/anibridge-mappings/releases/download/v3/mappings.min.json` to improve AniList-to-TVDB and AniList-to-TMDB matching quality. GitHub may serve those release downloads through `release-assets.githubusercontent.com`.
+ani2arr downloads the public [AniBridge mapping file](https://github.com/anibridge/anibridge-mappings/releases/download/v3/mappings.min.json)
+to match AniList and MyAnimeList entries to TVDB and TMDB IDs locally.
+GitHub may serve the download through `release-assets.githubusercontent.com`.
 
 ## What ani2arr does not do
 
@@ -142,9 +144,11 @@ ani2arr does not:
 
 ## Permissions
 
-ani2arr declares broad optional host patterns so Firefox can request permission for the configured self-hosted provider scheme and host at runtime.
-
-The extension does not automatically gain access to every host covered by those optional patterns. Instead, it requests access only to the configured scheme and host. Browser host permissions do not isolate by subfolder, and Firefox cannot isolate by port; API requests still use the exact configured URL.
+ani2arr declares optional HTTP and HTTPS host permissions because you choose
+where to host your providers. These declarations do not grant access to every
+site. The extension requests the configured scheme and host at runtime. Host
+permissions cannot isolate subfolders, and Firefox cannot isolate ports.
+Provider requests still use the exact URL you configured.
 
 When the user changes or clears a configured provider URL, ani2arr attempts to remove the previous host permission.
 

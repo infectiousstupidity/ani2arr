@@ -36,8 +36,8 @@ with `mise exec --`. Install prek using the command in
 - Full validation when broad behavior changes: `pnpm validate`
 - Secret, source and dependency scans: `pnpm run security`
 - After changing Opengrep or its rule revision in `mise.toml`:
-  `mise run security-source:qualify`. Record new rule coverage decisions in
-  `docs/reviews/2026-12-14-security-scanner-migration.md`.
+  `mise run security-source:qualify`. Document coverage changes and the
+  qualification results in the commit or PR.
 
 Direct npm dependencies use caret ranges (an ani2arr-specific exception to
 Foundation's exact application dependency policy). Keep the resolved lockfile,
@@ -75,17 +75,15 @@ Respect folder ownership:
 - `options-page`: options UI only.
 - `shared`: generic utilities only. No domain knowledge.
 
-Allowed flow:
+Dependency boundaries:
 
-features/options-page/content -> queries -> rpc
-rpc/background composes mapping and provider services
-mapping may import provider identity types only
-
-Forbidden flow:
-
-providers must not call mapping services or rpc
-queries must not call provider clients or storage directly
-shared must not import domain folders
+- Features, options and content use queries for RPC. Queries must not call
+  provider clients or storage directly.
+- RPC and background compose mapping and provider services. Providers must not
+  call mapping services or RPC.
+- [Mapping](src/mapping/README.md#boundaries) uses provider identifiers, schema
+  parsers and typed resolver evidence, never clients or provider library state.
+- Shared code must not import domain folders.
 
 Queries may read/watch public settings via the settings store; the options page
 also reads/watches the full settings snapshot for connection forms. Provider

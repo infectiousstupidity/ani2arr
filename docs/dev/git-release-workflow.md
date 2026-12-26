@@ -1,101 +1,12 @@
-<!-- docs/dev/git-release-workflow.md documents local git, branch, push, and release workflows for ani2arr maintainers. -->
-# Git And Release Workflow
+# Releasing ani2arr
 
-## Workflow Navigator
-
-- [Local commit](#local-commit): use when changes are ready to save in git.
-- [Push existing work](#push-existing-work): use when commits should leave your machine.
-- [New branch](#new-branch): use before risky, parallel, or multi-task work.
-- [Release](#release): use when publishing a normal tagged release.
-- [Hotfix](#hotfix): use when shipping a narrow patch release.
-
-## Local Commit
-
-Use local commits when a change is coherent and validated enough to keep. Use the
-mise-managed toolchain and the [Scoped Commits hook](../../.github/commit-instructions.md).
-Run the commands in a mise-activated shell, or prefix pnpm commands with
-`mise exec --`.
-
-Windows:
-
-```powershell
-git status --short
-git diff
-cmd.exe /d /s /c "pnpm run lint"
-cmd.exe /d /s /c "pnpm run compile"
-cmd.exe /d /s /c "pnpm run test"
-git add <intended-files>
-git status --short
-git commit -m "scope: concise change"
-```
-
-Linux/macOS:
-
-```bash
-git status --short
-git diff
-pnpm run lint
-pnpm run compile
-pnpm run test
-git add <intended-files>
-git status --short
-git commit -m "scope: concise change"
-```
-
-Run narrower checks only when the change is tiny and low risk. Run full validation before release prep, larger refactors, dependency changes, workflow changes, or anything that should be CI-ready:
-
-```powershell
-cmd.exe /d /s /c "pnpm run validate"
-```
-
-```bash
-pnpm run validate
-```
-
-Stage only intended files. Leave unrelated local files unstaged.
-
-## Push Existing Work
-
-Push when commits are useful outside the local machine:
-
-- review-ready or CI-ready work
-- release prep
-- a backup point worth preserving remotely
-- a branch that another person or machine needs
-
-Avoid pushing broken WIP to `main`. If work is incomplete but worth backing up, push it on a branch.
-
-```powershell
-git status --short
-git log --oneline --max-count 5
-git push origin main
-```
-
-## New Branch
-
-Create a branch before work that may need review, rollback, or parallel changes.
-
-Use a branch for:
-
-- risky changes
-- public pull requests
-- experiments
-- multi-task work
-- hotfixes
-- work that should not block `main`
-
-Small solo-maintainer fixes can land directly on `main` when they are easy to inspect and validate.
-
-```powershell
-git switch main
-git pull --ff-only
-git switch -c short-topic-name
-```
+For setup and local checks, see [Development](../../README.md#development)
+and the [commit instructions](../../.github/commit-instructions.md).
 
 ## Release
 
-Only a **new protected tag** on the green tip of `main` can publish. A PR or a
-manual run cannot submit anything. A person or agent follows the same steps.
+Only a **new protected version tag** on the tip of `main` after CI passes
+can publish. Pull requests and manual runs never submit to the stores.
 
 ### One-time setup
 
@@ -151,16 +62,15 @@ private server URLs or personal data**, even in screenshots.
   for the shared short description and [description.txt](../../store/description.txt)
   for the English listing. Use plain text that works in both stores.
 - **Firefox screenshots:** [the ordered gallery](../../store/firefox-screenshots.json)
-  references opaque PNGs in `docs/images/` (up to 2400×1800). The authenticated
+  references opaque PNG files in `docs/images/` (up to 2400×1800). The authenticated
   rehearsal compares actual pixels, captions and order, not file encodings.
   [AMO](https://mozilla.github.io/addons-server/topics/api/addons.html#preview-create)
   does not replace images in place. New images must be verified before old
   ones are removed. Only an exact image and caption from the previous tag,
   matching the live version, can be retired. Reconcile unexpected or duplicate
   images with the dashboard before tagging.
-- **Chrome screenshots:** keep 1–5 numbered PNGs in [store/chrome](../../store/chrome/),
-  1280×800 or 640×400, in display order. The initial five are the original
-  640×400 crops from the live v2.1.0 listing; no need to upload them again.
+- **Chrome screenshots:** keep 1–5 numbered PNG files in [store/chrome](../../store/chrome/),
+  1280×800 or 640×400, in display order.
 
 The release artifact's `store/` folder contains the Firefox inputs and a
 ready-to-use `chrome/` folder. The job summary flags Chrome description and
@@ -237,34 +147,6 @@ is not published.**
 
 ## Hotfix
 
-Use hotfixes for narrow fixes that should ship before the next normal release.
-
-```powershell
-git switch main
-git pull --ff-only
-git switch -c hotfix-short-name
-```
-
-Fix only the patch issue. Run focused checks while editing, then run full validation before release.
-
-Windows:
-
-```powershell
-cmd.exe /d /s /c "pnpm run validate"
-git add <intended-files>
-git commit -m "scope: correct behavior"
-git switch main
-git merge --ff-only hotfix-short-name
-```
-
-Linux/macOS:
-
-```bash
-pnpm run validate
-git add <intended-files>
-git commit -m "scope: correct behavior"
-git switch main
-git merge --ff-only hotfix-short-name
-```
-
-Then follow [Release](#release) with the next patch version, such as `v2.1.1`.
+Open a focused PR against `main` with the fix, a new patch version and its
+changelog entry. Follow the [same release steps](#rehearse-then-release).
+Never reuse or move an existing tag.

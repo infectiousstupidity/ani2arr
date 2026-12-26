@@ -1,112 +1,45 @@
-# Security Policy
-
-## Supported versions
-
-ani2arr is a personal open source project. Security fixes are handled on a best-effort basis.
-
-Only the latest released version is considered supported for security reports.
-
-| Version | Supported |
-| ------- | --------- |
-| 2.1.x | Yes |
-| 2.0.x | No |
-| 1.0.x | No |
+# Security policy
 
 ## Reporting a vulnerability
 
-Please do not open a public GitHub issue for security vulnerabilities.
+**Please report vulnerabilities privately**, not in a public issue. Use
+[GitHub private vulnerability reporting](https://github.com/infectiousstupidity/ani2arr/security/advisories/new)
+or email [infectiousstupidity@proton.me](mailto:infectiousstupidity@proton.me).
 
-Use one of these private reporting methods:
+Only the [latest released version](https://github.com/infectiousstupidity/ani2arr/releases/latest)
+is supported for security fixes. Reports are handled on a best-effort basis.
 
-1. GitHub private vulnerability reporting:
-   https://github.com/infectiousstupidity/ani2arr/security/advisories/new
+Include the following when available:
 
-2. Email:
-   infectiousstupidity@proton.me
+- ani2arr, browser and operating system versions, plus the affected provider and version
+- steps to reproduce, expected and actual behavior, and security impact
+- a minimal example or proof of concept using synthetic data
 
-## What to include
-
-Include as much of the following as possible:
-
-- affected ani2arr version
-- browser and browser version
-- operating system
-- affected provider, if relevant
-- Sonarr, Radarr, or Seerr version, if relevant
-- clear description of the issue
-- steps to reproduce
-- expected behavior
-- actual behavior
-- possible impact
-- proof of concept, if available
-
-Do not include real API keys, tokens, passwords, private hostnames, or private IP addresses.
+Remove API keys, tokens, passwords, cookies, private hostnames and private IP
+addresses from reports, screenshots and logs.
 
 ## Security scope
 
-Relevant security issues include:
+Examples of issues to report:
 
-- API keys exposed to pages that should not receive them
-- provider credentials leaked outside browser extension storage
-- requests sent to an unintended host
-- host permission behavior that grants more access than intended
-- unsafe handling of provider URLs
-- unsafe handling of AniList, AniChart, or provider response data
-- cross-site scripting in extension UI
-- privilege escalation through content scripts
-- release asset tampering or misleading release artifacts
+- Exposed credentials, requests sent to unintended hosts or excessive permissions
+- Unsafe handling of provider URLs or data from AniList, AniChart, MyAnimeList,
+  Jikan, AniBridge or a configured provider
+- Cross-site scripting in the extension UI or privilege escalation through content scripts
+- Tampered or misleading release artifacts
+
+See the [privacy policy](PRIVACY.md) for expected data flows and permissions.
 
 ## Out of scope
 
-The following are usually out of scope:
-
-- issues that require full control of the user's browser profile
-- issues caused by a compromised Sonarr, Radarr, or Seerr server
-- issues caused by malicious browser extensions installed by the user
-- issues caused by exposing self-hosted services without proper authentication
-- social engineering
-- denial of service against AniList, AniChart, GitHub, Sonarr, Radarr, or Seerr
-- reports without a reproducible security impact
-
-## Project architecture notes
-
-ani2arr stores configuration locally in browser extension storage.
-
-Stored configuration can include:
-
-- provider URLs
-- API keys
-- default add settings
-- UI preferences
-- manual mappings
-- manual Seerr targets
-- cached metadata
-
-ani2arr may request data from:
-
-- configured Sonarr servers
-- configured Radarr servers
-- configured Seerr servers
-- AniList GraphQL
-- public AniBridge mapping files hosted on GitHub
-
-ani2arr does not:
-
-- operate a developer-owned backend
-- include analytics
-- include advertising
-- include tracking SDKs
-- sell user data
-- sync settings to a developer service
+Reports generally need a reproducible security impact in ani2arr itself.
+Compromised browser profiles, malicious extensions, compromised or unsecured
+provider servers, social engineering and denial of service against external
+services are normally out of scope.
 
 ## Disclosure process
 
-After a valid report is received:
-
-1. The report will be reviewed.
-2. The issue will be reproduced if possible.
-3. A fix will be prepared if the issue is accepted.
-4. A release will be published when the fix is ready.
-5. Public disclosure can happen after users have had reasonable time to update.
-
-No response time or fix time is guaranteed.
+The maintainer will review the report, try to reproduce it and prepare a fix
+for accepted issues. Please allow users time to update after the fix is
+released before disclosing details publicly. There is no guaranteed response
+or fix time.

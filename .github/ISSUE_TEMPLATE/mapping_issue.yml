@@ -1,5 +1,5 @@
 name: Mapping issue
-description: Report a wrong, missing, or ambiguous AniList to Sonarr, Radarr, or Seerr match.
+description: Report a matching problem on AniList or MyAnimeList.
 title: "mapping: "
 labels:
   - mapping
@@ -8,24 +8,27 @@ body:
   - type: markdown
     attributes:
       value: |
-        Use this template when ani2arr matches the wrong series/movie, cannot find a match, or needs a manual mapping.
+        Report a missing, incorrect, or ambiguous match.
 
-        Do not include API keys, tokens, private hostnames, or screenshots containing secrets.
+        Remove API keys, tokens, and private hostnames from the report,
+        including screenshots.
 
   - type: input
-    id: anilist-url
+    id: anime-url
     attributes:
-      label: AniList URL
-      description: Paste the AniList entry URL.
+      label: Anime URL
+      description: >-
+        Paste the AniList or MyAnimeList anime page URL. For AniChart,
+        use the linked AniList entry.
       placeholder: "https://anilist.co/anime/21/ONE-PIECE/"
     validations:
       required: true
 
   - type: input
-    id: anilist-title
+    id: anime-title
     attributes:
-      label: AniList title
-      description: The title shown on AniList.
+      label: Anime title
+      description: The title shown on that page.
       placeholder: "ONE PIECE"
     validations:
       required: true
@@ -86,7 +89,7 @@ body:
     id: provider-search
     attributes:
       label: Provider search result
-      description: Paste relevant Sonarr, Radarr, or Seerr search result details if available. Remove secrets first.
+      description: Paste relevant provider results without secrets.
       render: json
       placeholder: |
         {
@@ -103,12 +106,7 @@ body:
       label: AniBridge mapping data
       description: Paste relevant AniBridge mapping details if you checked them.
       render: json
-      placeholder: |
-        {
-          "anilist_id": 0,
-          "thetvdb_id": 0,
-          "themoviedb_id": 0
-        }
+      placeholder: '{ "mal:40748": { "anilist:113415": {} } }'
     validations:
       required: false
 
@@ -128,7 +126,7 @@ body:
     id: manual-mapping-result
     attributes:
       label: Manual mapping result
-      description: What happened after trying a manual mapping or manual Seerr target?
+      description: Did a manual mapping or Seerr target fix the match?
       placeholder: "Manual mapping fixed it / did not fix it / was not tried."
     validations:
       required: false
@@ -165,7 +163,5 @@ body:
       options:
         - label: I have checked that this mapping issue is not already reported.
           required: true
-        - label: I have removed API keys, tokens, private domains, and other secrets from this report.
-          required: true
-        - label: I have included the AniList URL.
+        - label: I removed credentials, private hostnames, and other secrets.
           required: true
