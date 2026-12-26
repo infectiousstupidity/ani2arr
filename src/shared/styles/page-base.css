@@ -1,8 +1,11 @@
 /* Document-page dark theme variables for popup and options entrypoints. */
 /* src/shared/styles/page-base.css */
 
-@import "tailwindcss";
+@import "tailwindcss" source("../..");
 @import "@/shared/styles/color-tokens.css";
+
+/* The AMO sources archive omits tests and the checkout’s ignore files. */
+@source not "../../**/*.test.{ts,tsx}";
 
 :root {
 	--bg-primary: #0b1622;

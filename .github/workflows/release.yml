@@ -1,28 +1,42 @@
-# .github/workflows/release.yml
 name: Release
 
 on:
   push:
-    tags:
-      - "v*.*.*"
+    tags: ["v*.*.*"]
+  pull_request:
+    paths:
+      - .github/workflows/release*.yml
+      - scripts/release*.mjs
+      - SOURCE_CODE_REVIEW.md
+  workflow_dispatch:
+    inputs:
+      check_stores:
+        description: Also check store credentials on main (no uploads)
+        type: boolean
+        default: false
 
 concurrency:
   group: release-${{ github.ref }}
   cancel-in-progress: false
 
-env:
-  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
-
 permissions:
   contents: read
 
-jobs:
-  release:
-    permissions:
-      contents: write
-    runs-on: ubuntu-24.04
-    timeout-minutes: 25
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
 
+jobs:
+  package:
+    if: >-
+      github.event_name != 'push' ||
+      (github.event.created && !github.event.deleted)
+    permissions:
+      contents: read
+      actions: read
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    outputs:
+      artifact: ${{ steps.bundle.outputs.artifact-id }}
     steps:
       - name: Check out repo
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -35,6 +49,23 @@ jobs:
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           test "$(git rev-parse --is-shallow-repository)" = false
 
+      - name: Require main for authenticated rehearsal
+        if: github.event_name == 'workflow_dispatch' && inputs.check_stores
+        run: test "$GITHUB_REF" = refs/heads/main
+
+      - name: Require a protected release tag on green main
+        if: github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          test "$GITHUB_REF_PROTECTED" = true
+          test "$(git rev-parse origin/main)" = "$GITHUB_SHA"
+          runs="repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs"
+          status=$(gh api --method GET "$runs" -f event=push -f branch=main \
+            -f head_sha="$GITHUB_SHA" --jq '.workflow_runs[0].conclusion')
+          test "$status" = success
+          echo "RELEASE_TAG=$GITHUB_REF_NAME" >> "$GITHUB_ENV"
+
       - name: Provision mise
         uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
         with:
@@ -43,40 +74,84 @@ jobs:
           cache: false
           persist_github_token: false
 
-      - name: Install pinned tools
+      - name: Install pinned tools and frozen dependencies
         run: |
           mise trust mise.toml
           mise install
           mise exec -- node --version
           mise exec -- pnpm --version
-
-      - name: Frozen dependency install
-        run: |
           mise exec -- pnpm install --frozen-lockfile
           git diff --exit-code HEAD -- pnpm-lock.yaml
 
-      - name: Validate
+      # PRs run validation in ci.yml, independently of this packaging rehearsal.
+      - name: Validate before dispatch or release
+        if: github.event_name != 'pull_request'
         run: mise exec -- pnpm run validate
 
-      - name: Build release zips
-        run: mise exec -- pnpm run zip:all
-
-      - name: Generate checksums
-        run: |
-          cd .output
-          sha256sum *.zip > SHA256SUMS.txt
-          cat SHA256SUMS.txt
+      - name: Package and reproduce Firefox from sources
+        run: mise exec -- pnpm run release:package
 
       - name: Verify unchanged lockfile
         if: always()
         run: git diff --exit-code HEAD -- pnpm-lock.yaml
 
-      - name: Create GitHub release
+      - name: Save verified release files
+        id: bundle
+        # v7.0.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: release-${{ github.run_attempt }}
+          path: .output/release/
+          if-no-files-found: error
+          retention-days: 30
+
+  check-stores:
+    needs: package
+    if: >-
+      github.event_name == 'push' ||
+      (github.event_name == 'workflow_dispatch' && inputs.check_stores &&
+      github.ref == 'refs/heads/main')
+    permissions:
+      contents: read
+      id-token: write
+    uses: ./.github/workflows/release-stores.yml
+    with:
+      artifact: ${{ needs.package.outputs.artifact }}
+      publish: false
+
+  github-release:
+    needs: [package, check-stores]
+    if: github.event_name == 'push'
+    permissions:
+      contents: write
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Download verified files # v8.0.2
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          artifact-ids: ${{ needs.package.outputs.artifact }}
+          merge-multiple: true
+      - name: Publish the checked files and changelog
         env:
           GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
         run: |
-          gh release create "${GITHUB_REF_NAME}" \
-            .output/*.zip \
-            .output/SHA256SUMS.txt \
-            --verify-tag \
-            --generate-notes
+          commit="repos/$GH_REPO/commits/$GITHUB_REF_NAME"
+          test "$(gh api "$commit" --jq .sha)" = "$GITHUB_SHA"
+          sha256sum --check SHA256SUMS.txt
+          stem="ani2arr-${GITHUB_REF_NAME#v}"
+          gh release create "$GITHUB_REF_NAME" --verify-tag \
+            --notes-file notes.md "$stem-firefox.zip" "$stem-chrome.zip" \
+            "$stem-sources.zip" SHA256SUMS.txt
+
+  submit:
+    needs: [package, github-release]
+    if: github.event_name == 'push'
+    permissions:
+      contents: read
+      id-token: write
+    uses: ./.github/workflows/release-stores.yml
+    with:
+      artifact: ${{ needs.package.outputs.artifact }}
+      publish: true

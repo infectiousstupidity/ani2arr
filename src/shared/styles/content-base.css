@@ -1,8 +1,11 @@
 /* Shadow-root base variables and helpers for injected extension UI. */
 /* src/shared/styles/content-base.css */
 
-@import "tailwindcss";
+@import "tailwindcss" source("../..");
 @import "@/shared/styles/color-tokens.css";
+
+/* The AMO sources archive omits tests and the checkout’s ignore files. */
+@source not "../../**/*.test.{ts,tsx}";
 
 :host {
 	--bg-primary: #ffffff;

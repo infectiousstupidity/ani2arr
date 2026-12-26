@@ -1,0 +1,76 @@
+name: Release stores
+
+on:
+  workflow_call:
+    inputs:
+      artifact:
+        type: string
+        required: true
+      publish:
+        type: boolean
+        required: true
+
+permissions: {}
+
+jobs:
+  store:
+    permissions:
+      contents: read
+      id-token: write
+    if: >-
+      (github.event_name == 'push' && github.ref_type == 'tag' &&
+      github.ref_protected) || (github.event_name == 'workflow_dispatch' &&
+      github.ref == 'refs/heads/main' && !inputs.publish)
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [firefox, chrome]
+    environment: ${{ matrix.browser }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
+        with:
+          version: "2026.12.2"
+          install: false
+          cache: false
+          persist_github_token: false
+      - name: Install locked publisher without project scripts
+        run: |
+          mise trust mise.toml
+          mise install node pnpm
+          mise exec -- pnpm install --frozen-lockfile --ignore-scripts
+      - name: Download original bundle # v8.0.2
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          artifact-ids: ${{ inputs.artifact }}
+          merge-multiple: true
+          path: .output/release
+      - name: Check input ZIPs
+        working-directory: .output/release
+        run: sha256sum --check SHA256SUMS.txt
+      - name: Obtain short-lived Chrome credential # v3.1.0
+        if: matrix.browser == 'chrome'
+        id: google
+        uses: >-
+          google-github-actions/auth@9f7340860df7cdfaba9f643d21e26ff0024a5e77
+        with:
+          workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ vars.GCP_SERVICE_ACCOUNT }}
+          token_format: access_token
+          access_token_scopes: https://www.googleapis.com/auth/chromewebstore
+          create_credentials_file: false
+          export_environment_variables: false
+      - name: Check or submit this store only
+        env:
+          BROWSER: ${{ matrix.browser }}
+          MODE: ${{ inputs.publish && 'submit' || 'check' }}
+          FIREFOX_JWT_ISSUER: ${{ secrets.FIREFOX_JWT_ISSUER }}
+          FIREFOX_JWT_SECRET: ${{ secrets.FIREFOX_JWT_SECRET }}
+          CHROME_PUBLISHER_ID: ${{ vars.CHROME_PUBLISHER_ID }}
+          CHROME_SERVICE_ACCOUNT_ACCESS_TOKEN: >-
+            ${{ steps.google.outputs.access_token }}
+        run: mise exec -- node scripts/release-stores.mjs "$BROWSER" "$MODE"
