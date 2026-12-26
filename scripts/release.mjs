@@ -11,6 +11,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { prepareListings } from "./release-listings.mjs";
 
 export function releaseNotes(version, tag, changelog, readme) {
 	assert.match(version, /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/);
@@ -79,6 +80,7 @@ if (import.meta.main) {
 	const chrome = `${stem}-chrome.zip`;
 	const sources = `${stem}-sources.zip`;
 	const out = path.resolve(".output");
+	let summary;
 	for (const [file, mv] of [
 		[firefox, 2],
 		[chrome, 3],
@@ -90,6 +92,16 @@ if (import.meta.main) {
 		);
 		assert.equal(manifest.version, version);
 		assert.equal(manifest.manifest_version, mv);
+		assert.equal(manifest.description, "__MSG_extDescription__");
+		const messages = JSON.parse(
+			execFileSync(
+				"unzip",
+				["-p", path.join(out, file), "_locales/en/messages.json"],
+				{ encoding: "utf8" },
+			),
+		);
+		summary ??= messages.extDescription.message;
+		assert.equal(messages.extDescription.message, summary);
 		if (mv === 2)
 			assert.equal(
 				manifest.browser_specific_settings.gecko.id,
@@ -110,6 +122,7 @@ if (import.meta.main) {
 	}
 	writeFileSync(path.join(bundle, "SHA256SUMS.txt"), `${sums.join("\n")}\n`);
 	writeFileSync(path.join(bundle, "notes.md"), notes);
+	await prepareListings(bundle, version, notes, summary);
 	console.log("Verified v%s and reproduced the Firefox build.", version);
 	console.log(sums.join("\n"));
 }

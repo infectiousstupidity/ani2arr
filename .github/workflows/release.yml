@@ -7,6 +7,10 @@ on:
     paths:
       - .github/workflows/release*.yml
       - scripts/release*.mjs
+      - store/**
+      - docs/images/**
+      - CHANGELOG.md
+      - src/locales/en.yml
       - SOURCE_CODE_REVIEW.md
   workflow_dispatch:
     inputs:

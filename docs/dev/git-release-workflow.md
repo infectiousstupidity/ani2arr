@@ -136,6 +136,42 @@ release tags `v*.*.*`. Two active tag rulesets restrict creation to the owner
 and block updates and deletions. Keep these restrictions in place. Tagging
 is approval; push the tag as the owner, not with Actions' built-in token.
 
+### Store listings
+
+Review the [store files](../../store/) in the release PR. Everything here is
+public, including reviewer instructions. **Never include passwords, API keys,
+private server URLs or personal data**, even in screenshots.
+
+- **What's new:** GitHub gets the first changelog section. Firefox gets its
+  `### Highlights` text, or the section body without the heading and release
+  date for shorter releases. Keep that text and `store/reviewer-notes.txt`
+  at or below 3,000 characters each. Only the latter goes in Mozilla's reviewer
+  field. Chrome has no equivalent per-version field in its publishing API.
+- **Description:** edit `extDescription` in [the English messages](../../src/locales/en.yml)
+  for the shared short description and [description.txt](../../store/description.txt)
+  for the English listing. Use plain text that works in both stores.
+- **Firefox screenshots:** [the ordered gallery](../../store/firefox-screenshots.json)
+  references opaque PNGs in `docs/images/` (up to 2400×1800). The authenticated
+  rehearsal compares actual pixels, captions and order, not file encodings.
+  [AMO](https://mozilla.github.io/addons-server/topics/api/addons.html#preview-create)
+  does not replace images in place. New images must be verified before old
+  ones are removed. Only an exact image and caption from the previous tag,
+  matching the live version, can be retired. Reconcile unexpected or duplicate
+  images with the dashboard before tagging.
+- **Chrome screenshots:** keep 1–5 numbered PNGs in [store/chrome](../../store/chrome/),
+  1280×800 or 640×400, in display order. The initial five are the original
+  640×400 crops from the live v2.1.0 listing; no need to upload them again.
+
+The release artifact's `store/` folder contains the Firefox inputs and a
+ready-to-use `chrome/` folder. The job summary flags Chrome description and
+screenshot changes against the previous release tag, **not** the live listing.
+When flagged, compare those files with the [Chrome dashboard's Store listing](https://developer.chrome.com/docs/webstore/cws-dashboard-listing)
+and save only the changed fields as a draft before tagging. Don't submit a
+second review. Check the draft for unrelated edits. The workflow submits the
+package but cannot edit or verify these fields. If you miss this step, finish
+in the dashboard after the pending review. Check permissions, privacy and
+support information separately; these are not managed by the workflow.
+
 ### Rehearse, then release
 
 1. Prepare a PR. Align the `package.json` version, first `CHANGELOG.md` section
@@ -159,8 +195,9 @@ is approval; push the tag as the owner, not with Actions' built-in token.
    gh workflow run release.yml --ref main -f check_stores=true
    ```
 
-   Inspect **Release** in Actions. This validates, packages and runs WXT's
-   read-only store checks. It does not prove upload permission or store approval.
+   Inspect **Release** in Actions, including the Firefox change counts and
+   [Chrome dashboard handoff](#store-listings). This read-only rehearsal does
+   not prove upload permission or store approval.
 4. With explicit release approval, tag the exact reviewed SHA, not an arbitrary
    local HEAD. Replace the example version and SHA:
 
@@ -172,8 +209,11 @@ is approval; push the tag as the owner, not with Actions' built-in token.
 
 The tag run repeats validation and both store checks. It creates the GitHub
 release with three ZIPs and `SHA256SUMS.txt`, then independently submits the
-same checked files through WXT. Mozilla receives the listed build and sources;
-Chrome receives the MV3 ZIP via API v2. **Submitted is not published.**
+same checked files through WXT. Mozilla receives the listed build, release
+notes and reviewer notes, then the source ZIP. Only after WXT succeeds does
+the Firefox job update changed listing fields and screenshots. They can be
+visible before approval. Chrome receives the MV3 ZIP via API v2. **Submitted
+is not published.**
 
 ### Check results and recover
 
@@ -188,7 +228,9 @@ Chrome receives the MV3 ZIP via API v2. **Submitted is not published.**
   repeat a pending review. If no submission was accepted, fix the cause and
   use `gh run rerun RUN_ID --failed` on the original tag run within 30 days.
   Successful jobs aren't repeated. If an upload already succeeded, finish it
-  in the dashboard. Use the original checksummed assets, never a rebuild.
+  in the dashboard. If Firefox accepted the version but a source or listing
+  update failed, check the source attachment, notes and gallery individually.
+  Use the original checksummed assets and store artifact, never a rebuild.
 - For code, policy or package corrections, prepare a new version. Never move a
   published tag. If a draft GitHub release was left by a failed asset upload,
   inspect it before retrying; automation does not overwrite releases.
