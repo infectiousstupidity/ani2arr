@@ -2,8 +2,10 @@ Add a series to Sonarr, send a film to Radarr or request either through Seerr wi
 
 See what's already in your library or requested. Check the match before adding a title, pick the right seasons or correct a match by hand. You can also change settings for an existing entry.
 
-On AniList, hide titles you don't want to see, select several results or review a whole season at once. Check the list before sending it. Bulk additions skip existing library entries. Bulk Seerr requests use your verified Seerr browser session.
+On AniList, hide titles you don't want to see, select several results or review a whole season at once. Check the list before sending it. Bulk additions skip existing library entries. Bulk Seerr requests require a verified browser session on Seerr 3.5.2. API keys support single-title requests only.
 
 On MyAnimeList, use the actions on anime pages, seasonal lists, rankings and search results. On AniChart, find them on seasonal anime cards.
 
-Settings, credentials, hidden titles and mapping overrides stay in local browser storage. The extension connects to the servers you configure and uses AniList, Jikan and public AniBridge mappings for lookups. Optional cookie access lets it read the CSRF token on your configured Seerr server when needed. There are no analytics, ads or developer-operated servers.
+ani2arr stores settings, API keys, hidden titles and mapping overrides locally. It sends each key only to the provider you configure. Use the final server URL, including any reverse-proxy path. Redirects are not followed.
+
+For lookups, ani2arr sends anime IDs to AniList or Jikan and downloads public AniBridge mappings from GitHub. Optional cookie access lets it read the CSRF token on your configured Seerr server when needed. There are no analytics, ads or developer-operated servers.
