@@ -31,6 +31,7 @@ import { usePublicOptions } from "@/queries/options";
 import { useA2aBroadcasts } from "@/queries/use-a2a-broadcasts";
 import type { PublicOptions } from "@/settings/types";
 import type { AnimeFormat } from "@/shared/types/anime-format";
+import { useKeyboardFocus } from "@/shared/hooks/use-keyboard-focus";
 import { useTheme } from "@/shared/hooks/use-theme";
 import MediaActions from "@/content/anime-page/media-actions";
 
@@ -417,6 +418,7 @@ export function ContentRoot({
 	const { source } = target;
 	const [hostElement, setHostElement] = useState<HTMLDivElement | null>(null);
 	useTheme({ current: hostElement });
+	useKeyboardFocus(hostElement);
 	useA2aBroadcasts();
 
 	const mediaModal = useMediaModalState();

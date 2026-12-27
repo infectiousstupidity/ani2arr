@@ -12,6 +12,7 @@ import { useAniListMetadataBatch } from "@/queries/anilist";
 import { useMappingIdentities, useSourceAniListIdMap } from "@/queries/mapping";
 import { usePublicOptions } from "@/queries/options";
 import { useA2aBroadcasts } from "@/queries/use-a2a-broadcasts";
+import { useKeyboardFocus } from "@/shared/hooks/use-keyboard-focus";
 import { useTheme } from "@/shared/hooks/use-theme";
 import type { MappingIdentity } from "@/rpc/types";
 import { providerOverlaysEnabled } from "./browse-card-provider";
@@ -77,6 +78,7 @@ export function ProviderOverlays({
 	const hostRef = useRef<HTMLDivElement>(null);
 	const mediaModal = useMediaModalState();
 	useTheme(hostRef);
+	useKeyboardFocus(portalContainer);
 	useA2aBroadcasts();
 	const overlaysEnabled = providerOverlaysEnabled(publicOptions);
 	const sourcesMissingAniListIds = useMemo(
