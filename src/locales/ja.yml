@@ -25,4 +25,7 @@ popup:
   noProviderConfiguredDescription: 詳細設定ページで Sonarr、Radarr、または Seerr を設定すると、ここでクイック設定を有効にできます。
   saving: 保存中...
   saveError: 設定の保存に失敗しました。
+options:
+  loadError: 設定を読み込めませんでした。
+  retry: 再試行
   logoAlt: ani2arr のロゴ

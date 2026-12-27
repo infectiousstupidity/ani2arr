@@ -51,6 +51,37 @@ export const OptionsPage = () => {
 	return <OptionsPageContent />;
 };
 
+const OptionsLoadState = ({
+	extensionOptionsQuery,
+	publicOptionsQuery,
+}: {
+	extensionOptionsQuery: ReturnType<typeof useExtensionOptions>;
+	publicOptionsQuery: ReturnType<typeof usePublicOptions>;
+}) => {
+	const query = extensionOptionsQuery.isError
+		? extensionOptionsQuery
+		: publicOptionsQuery;
+	if (query.isError) {
+		return (
+			<div className="flex h-screen flex-col items-center justify-center gap-3 bg-bg-primary text-text-secondary">
+				<p>{i18n.t("options.loadError")}</p>
+				<button
+					type="button"
+					className="text-accent underline"
+					onClick={() => void query.refetch()}
+				>
+					{i18n.t("options.retry")}
+				</button>
+			</div>
+		);
+	}
+	return (
+		<div className="flex h-screen items-center justify-center bg-bg-primary text-text-secondary">
+			{i18n.t("popup.loading")}
+		</div>
+	);
+};
+
 const OptionsPageContent = () => {
 	useA2aBroadcasts();
 
@@ -131,11 +162,17 @@ const OptionsPageContent = () => {
 		seerrActions.isConnecting;
 	const showSeerrCsrfSupport = hasHashFlag(hash, "enableCsrf");
 
-	if (publicOptionsQuery.isLoading || !publicOptionsQuery.data) {
+	const hasSettingsSnapshot =
+		!extensionOptionsQuery.isLoading &&
+		!publicOptionsQuery.isLoading &&
+		extensionOptionsQuery.data &&
+		publicOptionsQuery.data;
+	if (!hasSettingsSnapshot) {
 		return (
-			<div className="flex h-screen items-center justify-center bg-bg-primary text-text-secondary">
-				Loading settings...
-			</div>
+			<OptionsLoadState
+				extensionOptionsQuery={extensionOptionsQuery}
+				publicOptionsQuery={publicOptionsQuery}
+			/>
 		);
 	}
 
