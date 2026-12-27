@@ -27,6 +27,8 @@ export interface HostMediaTarget {
 
 export interface BrowseAdapter {
 	cardSelector: string;
+	/** Card content changes do not affect how neighboring cards are parsed. */
+	independentCards?: boolean;
 	parseCard(card: Element): HostMediaTarget | null;
 	getObserverRoot?(): Node | null;
 	getScanRoot?(): Element | null;
