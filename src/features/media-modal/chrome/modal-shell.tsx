@@ -4,6 +4,7 @@
 import {
 	forwardRef,
 	useEffect,
+	useRef,
 	type ComponentRef,
 	type ComponentPropsWithoutRef,
 	type ReactNode,
@@ -167,6 +168,38 @@ const ModalContent = forwardRef<
 	);
 });
 
+function modalControls(dialog: HTMLElement) {
+	return [
+		...dialog.querySelectorAll<HTMLElement>(
+			"button, input, select, textarea, a[href], [tabindex]",
+		),
+	].filter(
+		(control) =>
+			control.tabIndex >= 0 &&
+			!control.matches(":disabled") &&
+			control.checkVisibility({ visibilityProperty: true }),
+	);
+}
+
+// Radix sees the host as document.activeElement inside a closed shadow root.
+function wrapModalFocus(event: React.KeyboardEvent<HTMLDivElement>) {
+	if (event.key !== "Tab" || event.altKey || event.ctrlKey || event.metaKey)
+		return;
+	const dialog = event.currentTarget;
+	if (!(event.target instanceof Node) || !dialog.contains(event.target)) return;
+	const controls = modalControls(dialog);
+	const first = controls[0];
+	const last = controls.at(-1);
+	if (
+		!first ||
+		event.target === dialog ||
+		event.target === (event.shiftKey ? first : last)
+	) {
+		event.preventDefault();
+		((event.shiftKey ? last : first) ?? dialog).focus();
+	}
+}
+
 export function ModalShell(props: ModalShellProps): React.JSX.Element {
 	const {
 		container,
@@ -187,6 +220,8 @@ export function ModalShell(props: ModalShellProps): React.JSX.Element {
 		RIGHT_PANE_CLASS,
 		rightPaneTop ? "md:row-start-2" : "md:row-start-1",
 	);
+	const opener = useRef<HTMLElement | null>(null);
+	const content = useRef<HTMLDivElement>(null);
 
 	return (
 		<Modal open onOpenChange={onOpenChange}>
@@ -194,9 +229,26 @@ export function ModalShell(props: ModalShellProps): React.JSX.Element {
 				container={container}
 				contentContainer={contentContainer}
 				className={SHELL_CLASS}
-				onOpenAutoFocus={(event) => event.preventDefault()}
-				// Radix would return focus to the card, showing a focus ring after mouse use.
-				onCloseAutoFocus={(event) => event.preventDefault()}
+				ref={content}
+				onKeyDownCapture={wrapModalFocus}
+				onOpenAutoFocus={(event) => {
+					event.preventDefault();
+					const dialog = content.current;
+					if (!dialog) return;
+					const root = dialog.getRootNode();
+					const active =
+						(root instanceof ShadowRoot && root.activeElement) ||
+						document.activeElement;
+					if (active instanceof HTMLElement && !dialog.contains(active)) {
+						opener.current = active;
+						(modalControls(dialog)[0] ?? dialog).focus();
+					}
+				}}
+				onCloseAutoFocus={(event) => {
+					event.preventDefault();
+					if (opener.current?.isConnected)
+						opener.current.focus({ preventScroll: true });
+				}}
 				{...(onEscapeKeyDown ? { onEscapeKeyDown } : {})}
 			>
 				<div className="a2a-modal-section a2a-delay-50 shrink-0">{header}</div>
