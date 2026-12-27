@@ -6,6 +6,7 @@ extDescription: AniList、AniChart、MyAnimeList のページに Sonarr、Radarr
 
 popup:
   loading: 読み込み中...
+  logoAlt: ani2arr のロゴ
   quickSettings: クイック設定
   fullSettingsCta: 詳細
   openFullSettingsPage: 詳細設定ページを開く
@@ -28,4 +29,3 @@ popup:
 options:
   loadError: 設定を読み込めませんでした。
   retry: 再試行
-  logoAlt: ani2arr のロゴ

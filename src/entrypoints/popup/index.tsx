@@ -75,14 +75,14 @@ export function QuickSettings(): React.JSX.Element {
 	const publicSettings = publicOptionsQuery.data;
 	const isSaving = saveOptions.isPending;
 
-	if (publicOptionsQuery.isLoading || !publicSettings) {
+	if (!publicSettings) {
 		if (publicOptionsQuery.isError) {
 			return (
 				<div className="flex w-90 flex-col items-center justify-center gap-3 pb-4 pt-14 text-sm text-text-secondary">
 					<p>{i18n.t("options.loadError")}</p>
 					<button
 						type="button"
-						className="text-accent underline"
+						className="text-accent-primary underline"
 						onClick={() => void publicOptionsQuery.refetch()}
 					>
 						{i18n.t("options.retry")}

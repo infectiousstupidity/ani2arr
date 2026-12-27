@@ -6,6 +6,7 @@ extDescription: Adds one-click Sonarr, Radarr, and Seerr actions to AniList, Ani
 
 popup:
   loading: Loading...
+  logoAlt: ani2arr logo
   quickSettings: Quick settings
   fullSettingsCta: Full
   openFullSettingsPage: Open full settings page
@@ -28,4 +29,3 @@ popup:
 options:
   loadError: Unable to load settings.
   retry: Retry
-  logoAlt: ani2arr logo

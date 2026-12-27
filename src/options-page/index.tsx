@@ -40,6 +40,45 @@ import { UiPage } from "./pages/ui-page";
 
 type DisconnectTarget = Provider | "seerr";
 
+function refetchMissingSettings(
+	extensionOptionsQuery: ReturnType<typeof useExtensionOptions>,
+	publicOptionsQuery: ReturnType<typeof usePublicOptions>,
+): void {
+	void Promise.all(
+		[extensionOptionsQuery, publicOptionsQuery]
+			.filter((query) => !query.data)
+			.map((query) => query.refetch()),
+	);
+}
+
+function getSettingsLoadState(
+	isLoading: boolean,
+	isError: boolean,
+	extensionOptionsQuery: ReturnType<typeof useExtensionOptions>,
+	publicOptionsQuery: ReturnType<typeof usePublicOptions>,
+): React.JSX.Element {
+	return (
+		<div className="flex h-screen flex-col items-center justify-center gap-3 bg-bg-primary text-text-secondary">
+			{isError && !isLoading ? (
+				<>
+					<p>{i18n.t("options.loadError")}</p>
+					<button
+						type="button"
+						className="text-accent-primary underline"
+						onClick={() =>
+							refetchMissingSettings(extensionOptionsQuery, publicOptionsQuery)
+						}
+					>
+						{i18n.t("options.retry")}
+					</button>
+				</>
+			) : (
+				i18n.t("popup.loading")
+			)}
+		</div>
+	);
+}
+
 function getDisconnectTargetLabel(target: DisconnectTarget | null): string {
 	if (target === "radarr") return "Radarr";
 	if (target === "seerr") return "Seerr";
@@ -49,37 +88,6 @@ function getDisconnectTargetLabel(target: DisconnectTarget | null): string {
 export const OptionsPage = () => {
 	useOptionsQuerySync();
 	return <OptionsPageContent />;
-};
-
-const OptionsLoadState = ({
-	extensionOptionsQuery,
-	publicOptionsQuery,
-}: {
-	extensionOptionsQuery: ReturnType<typeof useExtensionOptions>;
-	publicOptionsQuery: ReturnType<typeof usePublicOptions>;
-}) => {
-	const query = extensionOptionsQuery.isError
-		? extensionOptionsQuery
-		: publicOptionsQuery;
-	if (query.isError) {
-		return (
-			<div className="flex h-screen flex-col items-center justify-center gap-3 bg-bg-primary text-text-secondary">
-				<p>{i18n.t("options.loadError")}</p>
-				<button
-					type="button"
-					className="text-accent underline"
-					onClick={() => void query.refetch()}
-				>
-					{i18n.t("options.retry")}
-				</button>
-			</div>
-		);
-	}
-	return (
-		<div className="flex h-screen items-center justify-center bg-bg-primary text-text-secondary">
-			{i18n.t("popup.loading")}
-		</div>
-	);
 };
 
 const OptionsPageContent = () => {
@@ -162,17 +170,17 @@ const OptionsPageContent = () => {
 		seerrActions.isConnecting;
 	const showSeerrCsrfSupport = hasHashFlag(hash, "enableCsrf");
 
-	const hasSettingsSnapshot =
-		!extensionOptionsQuery.isLoading &&
-		!publicOptionsQuery.isLoading &&
-		extensionOptionsQuery.data &&
-		publicOptionsQuery.data;
-	if (!hasSettingsSnapshot) {
-		return (
-			<OptionsLoadState
-				extensionOptionsQuery={extensionOptionsQuery}
-				publicOptionsQuery={publicOptionsQuery}
-			/>
+	const missingExtensionOptions = !extensionOptionsQuery.data;
+	const missingPublicOptions = !publicOptionsQuery.data;
+	if (missingExtensionOptions || missingPublicOptions) {
+		const isLoading =
+			extensionOptionsQuery.isLoading || publicOptionsQuery.isLoading;
+		const isError = extensionOptionsQuery.isError || publicOptionsQuery.isError;
+		return getSettingsLoadState(
+			isLoading,
+			isError,
+			extensionOptionsQuery,
+			publicOptionsQuery,
 		);
 	}
 
