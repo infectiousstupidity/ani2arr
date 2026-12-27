@@ -42,7 +42,12 @@ export async function getBulkSources(sources: BulkSource[]) {
 			!isAniListId(source?.anilistId) ||
 			!Number.isSafeInteger(source.anilistId) ||
 			typeof source.title !== "string" ||
-			parseAnimeFormat(source.format) !== source.format
+			parseAnimeFormat(source.format) !== source.format ||
+			(source.seasonYear !== undefined &&
+				source.seasonYear !== null &&
+				(!Number.isInteger(source.seasonYear) ||
+					source.seasonYear < 1900 ||
+					source.seasonYear > 2099))
 		) {
 			throw new Error("Invalid bulk source.");
 		}
@@ -65,7 +70,7 @@ export async function getBulkSources(sources: BulkSource[]) {
 			return {
 				...source,
 				format: source.format ?? entry?.format ?? null,
-				seasonYear: entry?.seasonYear ?? null,
+				seasonYear: source.seasonYear ?? entry?.seasonYear ?? null,
 			};
 		}),
 		hidden,

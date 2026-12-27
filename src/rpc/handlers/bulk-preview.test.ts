@@ -235,6 +235,14 @@ describe("bulk add from a reviewed preview", () => {
 });
 
 describe("bulk preview", () => {
+	it("preserves validated season years over bundled metadata", async () => {
+		services.anilistMetadataStore.getMetadata.mockResolvedValue({
+			metadata: [{ id: 1, format: "TV", seasonYear: 2020 }],
+		});
+		const rows = await resolveBulkRows([{ ...source(1), seasonYear: 2024 }]);
+		expect(rows[0]?.seasonYear).toBe(2024);
+	});
+
 	it("uses bundled formats for unhovered cards before routing a match or suggesting a provider", async () => {
 		services.anilistMetadataStore.getMetadata.mockResolvedValue({
 			metadata: [

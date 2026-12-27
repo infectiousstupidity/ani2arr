@@ -7,6 +7,8 @@ export interface BulkSource {
 	anilistId: AniListId;
 	title: string;
 	format: AnimeFormat | null;
+	/** Validated season evidence from a season query, when available. */
+	seasonYear?: number | null;
 	coverImage?: string;
 }
 
