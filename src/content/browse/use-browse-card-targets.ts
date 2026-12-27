@@ -254,6 +254,20 @@ export function isRelevantBrowseMutation(
 	);
 }
 
+function createTarget(
+	parsed: HostMediaTarget,
+	adapter: BrowseAdapter,
+): BrowseCardTarget {
+	const container = ensurePlacementContainer({ parsed, adapter });
+	const sourceKey = sourceIdentityKey(parsed.source);
+	if (
+		parsed.mountTarget.getAttribute(BROWSE_PROCESSED_ATTRIBUTE) !== sourceKey
+	) {
+		parsed.mountTarget.setAttribute(BROWSE_PROCESSED_ATTRIBUTE, sourceKey);
+	}
+	return { key: getCardSignature(parsed), parsed, container };
+}
+
 export function scanBrowseCardTargets(
 	options: BrowseCardTargetOptions,
 ): BrowseCardTarget[] {
@@ -270,26 +284,98 @@ export function scanBrowseCardTargets(
 			continue;
 		}
 
-		const container = ensurePlacementContainer({
-			parsed,
-			adapter: options.adapter,
-		});
-
-		const sourceKey = sourceIdentityKey(parsed.source);
-		if (
-			parsed.mountTarget.getAttribute(BROWSE_PROCESSED_ATTRIBUTE) !== sourceKey
-		) {
-			parsed.mountTarget.setAttribute(BROWSE_PROCESSED_ATTRIBUTE, sourceKey);
-		}
-
-		targetsByMountTarget.set(parsed.mountTarget, {
-			key: getCardSignature(parsed),
-			parsed,
-			container,
-		});
+		targetsByMountTarget.set(
+			parsed.mountTarget,
+			createTarget(parsed, options.adapter),
+		);
 	}
 
 	return [...targetsByMountTarget.values()];
+}
+
+// Mutation records are deliberately conservative: anything not clearly local falls back.
+// eslint-disable-next-line complexity
+function scanBrowseCardTargetsIncrementally(
+	options: BrowseCardTargetOptions,
+	previousTargets: readonly BrowseCardTarget[],
+	records: readonly MutationRecord[],
+): BrowseCardTarget[] | null {
+	const root = getScanRoot(options.adapter);
+	if (!root || records.length === 0) return null;
+	if (
+		records.some(
+			(record) =>
+				record.type !== "childList" &&
+				record.type !== "attributes" &&
+				record.type !== "characterData",
+		)
+	)
+		return null;
+	if (records.some((record) => record.removedNodes.length > 0)) return null;
+
+	const changedCards = new Set<Element>();
+	const appendedCards: Element[] = [];
+	for (const record of records) {
+		const target = asElement(record.target) ?? record.target.parentElement;
+		if (!target || target.closest(`.${BROWSE_OVERLAY_CONTAINER_CLASS}`))
+			continue;
+		const card = target.closest(options.adapter.cardSelector);
+		if (card) {
+			changedCards.add(card);
+			continue;
+		}
+		if (record.type !== "childList") return null;
+		for (const node of record.addedNodes) {
+			const element = asElement(node);
+			if (!element || isOverlayContainer(element)) continue;
+			if (element.matches(options.adapter.cardSelector))
+				appendedCards.push(element);
+			else
+				appendedCards.push(
+					...element.querySelectorAll(options.adapter.cardSelector),
+				);
+		}
+	}
+	if (
+		changedCards.size > 1 ||
+		(changedCards.size > 0 && appendedCards.length > 0)
+	)
+		return null;
+	if (appendedCards.length > 0) {
+		const last = previousTargets.at(-1)?.parsed.mountTarget;
+		if (
+			last &&
+			!appendedCards.every(
+				(card) =>
+					last.compareDocumentPosition(card) & Node.DOCUMENT_POSITION_FOLLOWING,
+			)
+		)
+			return null;
+		const result = [...previousTargets];
+		const mounts = new Set(result.map((target) => target.parsed.mountTarget));
+		for (const card of appendedCards) {
+			const parsed = options.adapter.parseCard(card);
+			if (parsed && !mounts.has(parsed.mountTarget)) {
+				result.push(createTarget(parsed, options.adapter));
+				mounts.add(parsed.mountTarget);
+			}
+		}
+		return result;
+	}
+	if (changedCards.size === 1) {
+		const card = [...changedCards][0];
+		if (!card) return null;
+		const parsed = options.adapter.parseCard(card);
+		if (!parsed) return null;
+		const index = previousTargets.findIndex(
+			(target) => target.parsed.mountTarget === parsed.mountTarget,
+		);
+		if (index === -1) return null;
+		const result = [...previousTargets];
+		result[index] = createTarget(parsed, options.adapter);
+		return result;
+	}
+	return null;
 }
 
 function createBrowseCardTargetStore(
@@ -303,6 +389,7 @@ function createBrowseCardTargetStore(
 		subscribe: (onStoreChange) => {
 			let frameId: number | null = null;
 			let timeoutId: ReturnType<typeof globalThis.setTimeout> | null = null;
+			let pendingRecords: MutationRecord[] = [];
 
 			const cancelScheduledScan = () => {
 				if (frameId !== null) {
@@ -320,7 +407,14 @@ function createBrowseCardTargetStore(
 				frameId = null;
 				timeoutId = null;
 
-				const nextTargets = scanBrowseCardTargets(options);
+				const records = pendingRecords;
+				pendingRecords = [];
+				const nextTargets =
+					scanBrowseCardTargetsIncrementally(
+						options,
+						currentTargets,
+						records,
+					) ?? scanBrowseCardTargets(options);
 
 				cleanupMissingTargets({
 					previousTargets: currentTargets,
@@ -352,13 +446,15 @@ function createBrowseCardTargetStore(
 			const cardSelector = options.adapter.cardSelector;
 			const observer = observerRoot
 				? new MutationObserver((records) => {
-						if (frameId !== null || timeoutId !== null) return;
-						if (
-							records.some((record) =>
-								isRelevantBrowseMutation(record, cardSelector),
-							)
-						) {
-							scheduleScan();
+						const scanRoot = getScanRoot(options.adapter);
+						const relevantRecords = records.filter(
+							(record) =>
+								isRelevantBrowseMutation(record, cardSelector) &&
+								(scanRoot?.contains(record.target) ?? false),
+						);
+						if (relevantRecords.length > 0) {
+							pendingRecords.push(...relevantRecords);
+							if (frameId === null && timeoutId === null) scheduleScan();
 						}
 					})
 				: null;
