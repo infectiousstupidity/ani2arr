@@ -53,6 +53,7 @@ const parseAniListCard = (card: Element): HostMediaTarget | null => {
 
 export const anilistBrowseAdapter: BrowseAdapter = {
 	cardSelector: CARD_SELECTOR,
+	independentCards: true,
 	parseCard: parseAniListCard,
 	getObserverRoot: () => document.body ?? document.documentElement,
 	getScanRoot: () => document.querySelector(".page-content") ?? document.body,

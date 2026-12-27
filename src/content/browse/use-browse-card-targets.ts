@@ -254,41 +254,39 @@ export function isRelevantBrowseMutation(
 	);
 }
 
+function createTarget(
+	parsed: HostMediaTarget,
+	adapter: BrowseAdapter,
+): BrowseCardTarget {
+	const container = ensurePlacementContainer({ parsed, adapter });
+	const sourceKey = sourceIdentityKey(parsed.source);
+	if (
+		parsed.mountTarget.getAttribute(BROWSE_PROCESSED_ATTRIBUTE) !== sourceKey
+	) {
+		parsed.mountTarget.setAttribute(BROWSE_PROCESSED_ATTRIBUTE, sourceKey);
+	}
+	return { key: getCardSignature(parsed), parsed, container };
+}
+
 export function scanBrowseCardTargets(
 	options: BrowseCardTargetOptions,
+	cache?: WeakMap<Element, BrowseCardTarget>,
 ): BrowseCardTarget[] {
 	const root = getScanRoot(options.adapter);
 	if (!root) return [];
 
+	// Walk in DOM order even on incremental scans: inserts, moves and duplicate
+	// mounts must produce exactly the same order as a fresh scan.
 	const targetsByMountTarget = new Map<HTMLElement, BrowseCardTarget>();
-
 	for (const card of root.querySelectorAll(options.adapter.cardSelector)) {
-		const parsed = options.adapter.parseCard(card);
-		if (!parsed) continue;
+		const cached = cache?.get(card);
+		const parsed = cached?.parsed ?? options.adapter.parseCard(card);
+		if (!parsed || targetsByMountTarget.has(parsed.mountTarget)) continue;
 
-		if (targetsByMountTarget.has(parsed.mountTarget)) {
-			continue;
-		}
-
-		const container = ensurePlacementContainer({
-			parsed,
-			adapter: options.adapter,
-		});
-
-		const sourceKey = sourceIdentityKey(parsed.source);
-		if (
-			parsed.mountTarget.getAttribute(BROWSE_PROCESSED_ATTRIBUTE) !== sourceKey
-		) {
-			parsed.mountTarget.setAttribute(BROWSE_PROCESSED_ATTRIBUTE, sourceKey);
-		}
-
-		targetsByMountTarget.set(parsed.mountTarget, {
-			key: getCardSignature(parsed),
-			parsed,
-			container,
-		});
+		const target = cached ?? createTarget(parsed, options.adapter);
+		if (!cached) cache?.set(card, target);
+		targetsByMountTarget.set(parsed.mountTarget, target);
 	}
-
 	return [...targetsByMountTarget.values()];
 }
 
@@ -303,6 +301,9 @@ function createBrowseCardTargetStore(
 		subscribe: (onStoreChange) => {
 			let frameId: number | null = null;
 			let timeoutId: ReturnType<typeof globalThis.setTimeout> | null = null;
+			let cache = options.adapter.independentCards
+				? new WeakMap<Element, BrowseCardTarget>()
+				: undefined;
 
 			const cancelScheduledScan = () => {
 				if (frameId !== null) {
@@ -320,7 +321,7 @@ function createBrowseCardTargetStore(
 				frameId = null;
 				timeoutId = null;
 
-				const nextTargets = scanBrowseCardTargets(options);
+				const nextTargets = scanBrowseCardTargets(options, cache);
 
 				cleanupMissingTargets({
 					previousTargets: currentTargets,
@@ -352,13 +353,19 @@ function createBrowseCardTargetStore(
 			const cardSelector = options.adapter.cardSelector;
 			const observer = observerRoot
 				? new MutationObserver((records) => {
-						if (frameId !== null || timeoutId !== null) return;
-						if (
-							records.some((record) =>
-								isRelevantBrowseMutation(record, cardSelector),
-							)
-						) {
+						for (const record of records) {
+							if (!isRelevantBrowseMutation(record, cardSelector)) continue;
 							scheduleScan();
+							if (!cache) break;
+							const target =
+								asElement(record.target) ?? record.target.parentElement;
+							const card = target?.closest(cardSelector);
+							if (card) cache.delete(card);
+							else if (record.removedNodes.length > 0) {
+								// Detached nodes may be reused under a new grid or wrapper.
+								cache = new WeakMap();
+								break;
+							}
 						}
 					})
 				: null;
