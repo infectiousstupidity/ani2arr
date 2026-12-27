@@ -6,6 +6,7 @@ extDescription: AniList、AniChart、MyAnimeList のページに Sonarr、Radarr
 
 popup:
   loading: 読み込み中...
+  logoAlt: ani2arr のロゴ
   quickSettings: クイック設定
   fullSettingsCta: 詳細
   openFullSettingsPage: 詳細設定ページを開く
@@ -25,4 +26,6 @@ popup:
   noProviderConfiguredDescription: 詳細設定ページで Sonarr、Radarr、または Seerr を設定すると、ここでクイック設定を有効にできます。
   saving: 保存中...
   saveError: 設定の保存に失敗しました。
-  logoAlt: ani2arr のロゴ
+options:
+  loadError: 設定を読み込めませんでした。
+  retry: 再試行

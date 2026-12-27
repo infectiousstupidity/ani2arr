@@ -131,10 +131,28 @@ const OptionsPageContent = () => {
 		seerrActions.isConnecting;
 	const showSeerrCsrfSupport = hasHashFlag(hash, "enableCsrf");
 
-	if (publicOptionsQuery.isLoading || !publicOptionsQuery.data) {
+	if (!extensionOptionsQuery.data || !publicOptionsQuery.data) {
+		const missing = [extensionOptionsQuery, publicOptionsQuery].filter(
+			(query) => !query.data,
+		);
 		return (
-			<div className="flex h-screen items-center justify-center bg-bg-primary text-text-secondary">
-				Loading settings...
+			<div className="flex h-screen flex-col items-center justify-center gap-3 bg-bg-primary text-text-secondary">
+				{missing.some((query) => query.isError) ? (
+					<>
+						<p role="alert">{i18n.t("options.loadError")}</p>
+						<button
+							type="button"
+							className="cursor-pointer text-accent-primary underline"
+							onClick={() => {
+								for (const query of missing) void query.refetch();
+							}}
+						>
+							{i18n.t("options.retry")}
+						</button>
+					</>
+				) : (
+					"Loading settings..."
+				)}
 			</div>
 		);
 	}
