@@ -2,6 +2,21 @@
 
 All notable user-facing changes to ani2arr are documented in this file.
 
+## v2.2.1 - Season filters, keyboard navigation and settings fixes
+
+Released: 2026-12-27
+
+### Highlights
+
+- Restored the sans-serif font on injected buttons and form fields.
+- Tab and Shift+Tab now show keyboard focus without adding rings to mouse
+  clicks. Media dialogs keep focus inside and return it when closed.
+- **Add season** keeps the year reported by AniList, so filtering no longer
+  excludes titles because local metadata is missing or outdated.
+- AniList browsing reuses unchanged cards when titles change or more results load.
+- Connection forms wait for saved settings before you can type. If settings
+  fail to load, you can retry from the popup or options page.
+
 ## v2.2.0 - MyAnimeList support, bulk actions and seasonal discovery
 
 Released: 2026-12-26
