@@ -61,7 +61,13 @@ it("returns season entries as bulk sources in the preferred title language", asy
 	await expect(
 		anilistHandlers.fetchAniListSeason("FALL", 1900),
 	).resolves.toEqual([
-		{ anilistId: 9, title: "Native", format: "MOVIE", coverImage: "m.jpg" },
+		{
+			anilistId: 9,
+			title: "Native",
+			format: "MOVIE",
+			seasonYear: 1900,
+			coverImage: "m.jpg",
+		},
 	]);
 });
 

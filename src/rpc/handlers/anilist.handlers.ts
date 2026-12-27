@@ -66,6 +66,7 @@ export const anilistHandlers = {
 					preferred: ui.preferredAniListTitleLanguage,
 				}).primary,
 				format: format ?? null,
+				seasonYear: year,
 				...(cover ? { coverImage: cover } : {}),
 			};
 		});
