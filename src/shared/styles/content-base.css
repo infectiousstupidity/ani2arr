@@ -25,6 +25,11 @@
 	color: var(--text-primary);
 }
 
+/* WXT resets :host and mounts the UI in a div, outside Tailwind's html defaults. */
+:host > div {
+	font-family: var(--font-sans, system-ui, sans-serif);
+}
+
 :host(.dark) {
 	--bg-primary: #0b1622;
 	--bg-secondary: #151f2e;
