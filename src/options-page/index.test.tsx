@@ -62,6 +62,9 @@ it.each([
 		};
 		try {
 			await act(async () => mount());
+			await vi.waitFor(() =>
+				expect(container.textContent).toContain("Reset all settings"),
+			);
 			await act(async () => clickButton("Reset all settings"));
 			await act(async () => clickButton("Reset"));
 			expect(resetExtensionState).toHaveBeenCalledOnce();

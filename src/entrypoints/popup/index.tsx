@@ -79,10 +79,10 @@ export function QuickSettings(): React.JSX.Element {
 		if (publicOptionsQuery.isError) {
 			return (
 				<div className="flex w-90 flex-col items-center justify-center gap-3 pb-4 pt-14 text-sm text-text-secondary">
-					<p>{i18n.t("options.loadError")}</p>
+					<p role="alert">{i18n.t("options.loadError")}</p>
 					<button
 						type="button"
-						className="text-accent-primary underline"
+						className="cursor-pointer text-accent-primary underline"
 						onClick={() => void publicOptionsQuery.refetch()}
 					>
 						{i18n.t("options.retry")}

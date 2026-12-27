@@ -40,45 +40,6 @@ import { UiPage } from "./pages/ui-page";
 
 type DisconnectTarget = Provider | "seerr";
 
-function refetchMissingSettings(
-	extensionOptionsQuery: ReturnType<typeof useExtensionOptions>,
-	publicOptionsQuery: ReturnType<typeof usePublicOptions>,
-): void {
-	void Promise.all(
-		[extensionOptionsQuery, publicOptionsQuery]
-			.filter((query) => !query.data)
-			.map((query) => query.refetch()),
-	);
-}
-
-function getSettingsLoadState(
-	isLoading: boolean,
-	isError: boolean,
-	extensionOptionsQuery: ReturnType<typeof useExtensionOptions>,
-	publicOptionsQuery: ReturnType<typeof usePublicOptions>,
-): React.JSX.Element {
-	return (
-		<div className="flex h-screen flex-col items-center justify-center gap-3 bg-bg-primary text-text-secondary">
-			{isError && !isLoading ? (
-				<>
-					<p>{i18n.t("options.loadError")}</p>
-					<button
-						type="button"
-						className="text-accent-primary underline"
-						onClick={() =>
-							refetchMissingSettings(extensionOptionsQuery, publicOptionsQuery)
-						}
-					>
-						{i18n.t("options.retry")}
-					</button>
-				</>
-			) : (
-				i18n.t("popup.loading")
-			)}
-		</div>
-	);
-}
-
 function getDisconnectTargetLabel(target: DisconnectTarget | null): string {
 	if (target === "radarr") return "Radarr";
 	if (target === "seerr") return "Seerr";
@@ -170,17 +131,29 @@ const OptionsPageContent = () => {
 		seerrActions.isConnecting;
 	const showSeerrCsrfSupport = hasHashFlag(hash, "enableCsrf");
 
-	const missingExtensionOptions = !extensionOptionsQuery.data;
-	const missingPublicOptions = !publicOptionsQuery.data;
-	if (missingExtensionOptions || missingPublicOptions) {
-		const isLoading =
-			extensionOptionsQuery.isLoading || publicOptionsQuery.isLoading;
-		const isError = extensionOptionsQuery.isError || publicOptionsQuery.isError;
-		return getSettingsLoadState(
-			isLoading,
-			isError,
-			extensionOptionsQuery,
-			publicOptionsQuery,
+	if (!extensionOptionsQuery.data || !publicOptionsQuery.data) {
+		const missing = [extensionOptionsQuery, publicOptionsQuery].filter(
+			(query) => !query.data,
+		);
+		return (
+			<div className="flex h-screen flex-col items-center justify-center gap-3 bg-bg-primary text-text-secondary">
+				{missing.some((query) => query.isError) ? (
+					<>
+						<p role="alert">{i18n.t("options.loadError")}</p>
+						<button
+							type="button"
+							className="cursor-pointer text-accent-primary underline"
+							onClick={() => {
+								for (const query of missing) void query.refetch();
+							}}
+						>
+							{i18n.t("options.retry")}
+						</button>
+					</>
+				) : (
+					"Loading settings..."
+				)}
+			</div>
 		);
 	}
 
