@@ -74,6 +74,14 @@ export const createBrowseEntrypointShell = (
 		let root: Root | null = null;
 
 		let lightDomStyleElement: HTMLStyleElement | null = null;
+		let focusHost: HTMLElement | null = null;
+		const onKeyboardFocus = (event: KeyboardEvent) => {
+			if (event.key === "Tab") focusHost?.setAttribute("data-a2a-keyboard", "");
+		};
+		const onPointerFocus = () =>
+			focusHost?.removeAttribute("data-a2a-keyboard");
+		globalThis.addEventListener("keydown", onKeyboardFocus, true);
+		globalThis.addEventListener("pointerdown", onPointerFocus, true);
 
 		const ensureLightDomStyles = () => {
 			if (!lightDomStyleElement) {
@@ -141,13 +149,20 @@ export const createBrowseEntrypointShell = (
 				mode: "closed",
 				position: "inline",
 				anchor: "body",
-				onMount: (container: HTMLElement) => {
+				onMount: (
+					container: HTMLElement,
+					_shadow: ShadowRoot,
+					shadowHost: HTMLElement,
+				) => {
+					focusHost = shadowHost;
 					portalContainer = container;
 					root = createRoot(container);
 					render(url);
 					return root;
 				},
 				onRemove: (maybeRoot?: Root) => {
+					focusHost?.removeAttribute("data-a2a-keyboard");
+					focusHost = null;
 					(maybeRoot ?? root)?.unmount();
 					portalContainer = null;
 					root = null;
@@ -169,6 +184,8 @@ export const createBrowseEntrypointShell = (
 			cleanupDomArtifacts();
 			if (lightDomStyleElement?.parentNode) lightDomStyleElement.remove();
 			lightDomStyleElement = null;
+			globalThis.removeEventListener("keydown", onKeyboardFocus, true);
+			globalThis.removeEventListener("pointerdown", onPointerFocus, true);
 		};
 
 		const main = createContentEntrypointShell({

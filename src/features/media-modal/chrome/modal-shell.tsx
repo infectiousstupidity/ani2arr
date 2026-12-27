@@ -4,6 +4,7 @@
 import {
 	forwardRef,
 	useEffect,
+	useRef,
 	type ComponentRef,
 	type ComponentPropsWithoutRef,
 	type ReactNode,
@@ -187,13 +188,48 @@ export function ModalShell(props: ModalShellProps): React.JSX.Element {
 		RIGHT_PANE_CLASS,
 		rightPaneTop ? "md:row-start-2" : "md:row-start-1",
 	);
+	const opener = useRef<HTMLElement | null>(
+		document.activeElement instanceof HTMLElement
+			? document.activeElement
+			: null,
+	);
+	const content = useRef<HTMLDivElement>(null);
+	useEffect(() => {
+		const first = content.current?.querySelector<HTMLElement>(
+			"button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex='0']",
+		);
+		first?.focus();
+	}, []);
+	const close = (open: boolean) => {
+		onOpenChange(open);
+		if (!open) opener.current?.focus();
+	};
+	const trap = (event: React.KeyboardEvent<HTMLDivElement>) => {
+		if (event.key !== "Tab" || event.altKey || event.ctrlKey || event.metaKey)
+			return;
+		const controls = [
+			...event.currentTarget.querySelectorAll<HTMLElement>(
+				"button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex='0']",
+			),
+		];
+		if (controls.length === 0) return;
+		if (event.shiftKey && event.target === controls[0]) {
+			event.preventDefault();
+			controls.at(-1)?.focus();
+		} else if (!event.shiftKey && event.target === controls.at(-1)) {
+			event.preventDefault();
+			controls[0]?.focus();
+		}
+	};
 
 	return (
-		<Modal open onOpenChange={onOpenChange}>
+		<Modal open onOpenChange={close}>
 			<ModalContent
 				container={container}
 				contentContainer={contentContainer}
 				className={SHELL_CLASS}
+				ref={content}
+				onKeyDownCapture={trap}
 				onOpenAutoFocus={(event) => event.preventDefault()}
 				// Radix would return focus to the card, showing a focus ring after mouse use.
 				onCloseAutoFocus={(event) => event.preventDefault()}
