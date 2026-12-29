@@ -5,7 +5,6 @@ import type * as v from "valibot";
 
 import type {
 	SonarrAddPayloadOptionsSchema,
-	SonarrEditOptionsSchema,
 	SonarrGeneratedFolderSchema,
 	SonarrLookupSeriesSchema,
 	SonarrQualityProfileSchema,
@@ -41,8 +40,6 @@ export type SonarrAddSeriesPayload = SonarrLookupSeries & {
 	tags: ProviderTagId[];
 	addOptions: SonarrAddPayloadOptions;
 };
-
-export type SonarrEditOptions = v.InferOutput<typeof SonarrEditOptionsSchema>;
 
 export type SonarrSeriesSnapshot = v.InferOutput<
 	typeof SonarrSeriesSnapshotSchema

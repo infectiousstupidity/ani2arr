@@ -136,9 +136,6 @@ export function createApiHandlers(
 			mappingHandlers.resolveAniListIdsForSources,
 		),
 
-		clearPersistentCaches: afterMappings(
-			maintenanceHandlers.clearPersistentCaches,
-		),
 		resetExtensionState: afterStorage(maintenanceHandlers.resetExtensionState),
 	};
 }

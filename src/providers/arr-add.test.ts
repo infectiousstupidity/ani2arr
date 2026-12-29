@@ -59,7 +59,6 @@ describe("Arr add workflows", () => {
 			addSonarrSeries(
 				{
 					tvdbId,
-					title: "Example Series",
 					form: {
 						rootFolderPath: "/series",
 						qualityProfileId,
@@ -199,7 +198,6 @@ describe("Arr add workflows", () => {
 			addSonarrSeries(
 				{
 					tvdbId,
-					title: "Missing Series",
 					form: {
 						rootFolderPath: "/series",
 						qualityProfileId,

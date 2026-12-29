@@ -476,7 +476,6 @@ describe("Arr RPC handlers", () => {
 					source: statusSource,
 					connectionRevision: revision,
 					tvdbId: createdSeries.tvdbId,
-					title: createdSeries.title,
 					form: sonarrAddForm,
 				}),
 			expectCacheUpdate: () => {
@@ -504,7 +503,6 @@ describe("Arr RPC handlers", () => {
 					source: statusSource,
 					connectionRevision: revision,
 					tmdbId: createdMovie.tmdbId,
-					title: createdMovie.title,
 					form: radarrAddForm,
 				}),
 			expectCacheUpdate: () => {
@@ -540,7 +538,6 @@ describe("Arr RPC handlers", () => {
 			source: statusSource,
 			connectionRevision: revision,
 			tvdbId: createdSeries.tvdbId,
-			title: createdSeries.title,
 			form: sonarrAddForm,
 		};
 		const changed = { ...input, connectionRevision: "previous" };
@@ -589,7 +586,6 @@ describe("Arr RPC handlers", () => {
 					source: statusSource,
 					connectionRevision: revision,
 					tvdbId: tvdb(200),
-					title: "Series",
 					form: sonarrAddForm,
 				}),
 		},
@@ -604,7 +600,6 @@ describe("Arr RPC handlers", () => {
 					source: statusSource,
 					connectionRevision: revision,
 					tvdbId: tvdb(200),
-					title: "Series",
 					baseline: {
 						...sonarrForm,
 						id: createdSeries.id,
@@ -624,7 +619,6 @@ describe("Arr RPC handlers", () => {
 					source: statusSource,
 					connectionRevision: revision,
 					tmdbId: tmdb(300),
-					title: "Movie",
 					form: radarrAddForm,
 				}),
 		},
@@ -639,7 +633,6 @@ describe("Arr RPC handlers", () => {
 					source: statusSource,
 					connectionRevision: revision,
 					tmdbId: tmdb(300),
-					title: "Movie",
 					baseline: {
 						...radarrForm,
 						id: createdMovie.id,
@@ -713,7 +706,6 @@ describe("Arr RPC handlers", () => {
 					source: statusSource,
 					connectionRevision: revision,
 					tvdbId: tvdb(200),
-					title: "Updated Series",
 					baseline: {
 						...sonarrForm,
 						id: createdSeries.id,

@@ -155,9 +155,6 @@ export function useSonarrSetupForm(
 		formResourcesFailed,
 		source,
 		target,
-		providerPayloadTitle,
-		fallbackLookupTitle,
-		resolvedMetadata,
 		isConfigured,
 		formResources,
 		portalContainer,
@@ -239,12 +236,7 @@ export function useSonarrSetupForm(
 		event.preventDefault();
 		if (!event.isTrusted) return;
 
-		if (
-			!canSubmit ||
-			target === null ||
-			!connectionRevision ||
-			providerPayloadTitle === undefined
-		) {
+		if (!canSubmit || target === null || !connectionRevision) {
 			return;
 		}
 
@@ -252,12 +244,7 @@ export function useSonarrSetupForm(
 			source,
 			connectionRevision,
 			tvdbId: target.tvdbId,
-			title: providerPayloadTitle,
 			form: currentDraft,
-			...(fallbackLookupTitle === undefined
-				? {}
-				: { primaryTitleHint: fallbackLookupTitle }),
-			...(resolvedMetadata === null ? {} : { metadata: resolvedMetadata }),
 		};
 
 		if (target.mode === "edit") {

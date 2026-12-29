@@ -113,7 +113,6 @@ export const sonarrHandlers = {
 		const created = await addSonarrSeries(
 			{
 				tvdbId: input.tvdbId,
-				title: input.title,
 				beforeSend,
 				form: input.form,
 				defaults: options.providers.sonarr.defaults,
@@ -143,7 +142,6 @@ export const sonarrHandlers = {
 			updated = await updateSonarrSeriesProvider(
 				{
 					tvdbId: input.tvdbId,
-					title: input.title,
 					beforeSend,
 					baseline: input.baseline,
 					form: input.form,

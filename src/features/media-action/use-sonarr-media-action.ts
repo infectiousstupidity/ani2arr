@@ -7,7 +7,6 @@ import type { SonarrFormState } from "@/providers/sonarr/form-state";
 import { useAddSeries, useSeriesStatus } from "@/queries/sonarr";
 import {
 	buildMediaActionStatusQuery,
-	quickAddArrMedia,
 	type MediaAction,
 	type MediaActionInputBase,
 	useMediaAction,
@@ -41,10 +40,14 @@ export function useSonarrMediaAction(
 			seriesStatus.data?.series ?? null,
 		),
 		runQuickAdd: () => {
-			if (tvdbId !== null && connectionRevision !== undefined)
-				quickAddArrMedia(input, (details) =>
-					addSeries.mutate({ ...details, tvdbId, connectionRevision }),
-				);
+			if (tvdbId !== null && connectionRevision && input.defaultForm) {
+				addSeries.mutate({
+					source: input.source,
+					tvdbId,
+					connectionRevision,
+					form: input.defaultForm,
+				});
+			}
 		},
 	});
 }

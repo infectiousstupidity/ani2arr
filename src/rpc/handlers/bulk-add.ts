@@ -134,7 +134,6 @@ async function execute(
 					tvdbId: parseTvdbId(externalId),
 					form: forms.sonarr,
 					defaults: forms.sonarr,
-					title: operation.sources[0]?.title ?? "",
 				})
 			: await resolveRadarrAddPayload({
 					client: radarrClient,

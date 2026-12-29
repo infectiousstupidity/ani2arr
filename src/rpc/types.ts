@@ -57,9 +57,6 @@ export type AddSonarrInput = {
 	connectionRevision: string;
 	source: SourceIdentity;
 	tvdbId: TvdbId;
-	title: string;
-	primaryTitleHint?: string;
-	metadata?: AniListMediaHint | null;
 	form: SonarrFormState;
 };
 
@@ -68,7 +65,6 @@ export type UpdateSonarrInput = {
 	baseline: SonarrFormState & Pick<SonarrSeries, "id" | "path">;
 	source: SourceIdentity;
 	tvdbId: TvdbId;
-	title: string;
 	form: SonarrFormState;
 	monitoringAction?: SonarrEditMonitoringAction;
 };
@@ -77,9 +73,6 @@ export type AddRadarrInput = {
 	connectionRevision: string;
 	source: SourceIdentity;
 	tmdbId: TmdbId;
-	title: string;
-	primaryTitleHint?: string;
-	metadata?: AniListMediaHint | null;
 	form: RadarrFormState;
 };
 
@@ -88,7 +81,6 @@ export type UpdateRadarrInput = {
 	baseline: RadarrFormState & Pick<RadarrMovie, "id" | "path">;
 	source: SourceIdentity;
 	tmdbId: TmdbId;
-	title: string;
 	form: RadarrFormState;
 };
 

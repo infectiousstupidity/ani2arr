@@ -7,7 +7,6 @@ import { parseTmdbIdOrNull } from "@/providers/schemas";
 import { useAddMovie, useMovieStatus } from "@/queries/radarr";
 import {
 	buildMediaActionStatusQuery,
-	quickAddArrMedia,
 	type MediaAction,
 	type MediaActionInputBase,
 	useMediaAction,
@@ -38,10 +37,14 @@ export function useRadarrMediaAction(
 			movieStatus.data?.movie ?? null,
 		),
 		runQuickAdd: () => {
-			if (tmdbId !== null && connectionRevision !== undefined)
-				quickAddArrMedia(input, (details) =>
-					addMovie.mutate({ ...details, tmdbId, connectionRevision }),
-				);
+			if (tmdbId !== null && connectionRevision && input.defaultForm) {
+				addMovie.mutate({
+					source: input.source,
+					tmdbId,
+					connectionRevision,
+					form: input.defaultForm,
+				});
+			}
 		},
 	});
 }

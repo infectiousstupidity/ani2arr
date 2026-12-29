@@ -42,17 +42,15 @@ describe("resolveMediaModalMetadata", () => {
 		});
 
 		expect(result.providerRequestTitle).toBe("Native Title");
-		expect(result.providerPayloadTitle).toBe("Native Title");
+		expect(result.hasTitle).toBe(true);
 		expect(result.anilistHeaderData.title).toBe("Native Title");
-		expect(result.fallbackTitle).toBe("English Title");
 	});
 
-	it("uses synthetic fallback title and omits provider payload title without usable titles", () => {
+	it("distinguishes a fallback label from a usable title", () => {
 		const result = resolveMetadata(123);
 
-		expect(result.fallbackTitle).toBe("AniList #123");
 		expect(result.providerRequestTitle).toBe("AniList #123");
-		expect(result.providerPayloadTitle).toBeUndefined();
+		expect(result.hasTitle).toBe(false);
 	});
 
 	it("builds header data from AniList media fields", () => {

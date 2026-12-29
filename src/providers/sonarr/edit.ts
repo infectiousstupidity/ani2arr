@@ -17,7 +17,6 @@ import type { SonarrSeries } from "./types";
 
 type UpdateSonarrSeriesInput = {
 	tvdbId: TvdbId;
-	title: string;
 	form: SonarrFormState;
 	monitoringAction?: SonarrEditMonitoringAction;
 	baseline: SonarrFormState & Pick<SonarrSeries, "id" | "path">;

@@ -1,4 +1,3 @@
-import type { AniListMediaHint } from "@/anilist/types";
 import { isArrAddReady } from "@/features/media-action/use-media-action";
 import type { SourceIdentity } from "@/mapping/source-identity";
 import { normalizePathForCompare } from "@/providers/provider-media-paths";
@@ -13,9 +12,7 @@ export type ProviderSetupProps = {
 	connectionRevision: string | undefined;
 	formResourcesFailed: boolean;
 	source: SourceIdentity;
-	providerPayloadTitle?: string | undefined;
-	fallbackLookupTitle?: string | undefined;
-	resolvedMetadata: AniListMediaHint | null;
+	hasTitle: boolean;
 	isConfigured: boolean;
 	formResources: ProviderFormResources | null;
 	portalContainer: HTMLElement | ShadowRoot | null;
@@ -38,7 +35,7 @@ export function isSetupBlocked(props: ProviderSetupProps): boolean {
 	return (
 		!props.isConfigured ||
 		!props.connectionRevision ||
-		props.providerPayloadTitle === undefined ||
+		!props.hasTitle ||
 		!props.verificationSettled ||
 		props.verificationFailed ||
 		props.formResourcesFailed ||

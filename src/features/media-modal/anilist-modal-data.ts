@@ -28,8 +28,7 @@ type MediaModalTitles = {
 
 export type ResolvedMediaModalMetadata = {
 	anilistHeaderData: AniListHeaderData;
-	fallbackTitle: string;
-	providerPayloadTitle?: string | undefined;
+	hasTitle: boolean;
 	providerRequestTitle: string;
 	resolvedMetadata: AniListMediaHint | null;
 	statusMetadata: AniListMediaHint | null;
@@ -380,8 +379,6 @@ export function resolveMediaModalMetadata(input: {
 	const defaultFallbackLabel =
 		fallbackLabel ??
 		(anilistId === undefined ? "Unknown media" : `AniList #${anilistId}`);
-	const providerPayloadTitle =
-		fallbackTitle === defaultFallbackLabel ? undefined : providerRequestTitle;
 	const statusTitle = pickString(metadataHint?.title);
 
 	return {
@@ -389,8 +386,7 @@ export function resolveMediaModalMetadata(input: {
 		statusMetadata: sourceMetadata.status,
 		...(statusTitle === undefined ? {} : { statusTitle }),
 		providerRequestTitle,
-		...(providerPayloadTitle === undefined ? {} : { providerPayloadTitle }),
-		fallbackTitle,
+		hasTitle: fallbackTitle !== defaultFallbackLabel,
 		anilistHeaderData: buildAniListHeaderData({
 			title: providerRequestTitle,
 			anilistMedia,

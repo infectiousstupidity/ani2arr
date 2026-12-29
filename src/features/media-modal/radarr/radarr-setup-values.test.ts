@@ -67,7 +67,6 @@ describe("radarr setup values", () => {
 			getRadarrSetupTarget({
 				identityKey: "anilist:1",
 				status,
-				targetTitle: "Fallback",
 				storedDefaults: {},
 			}),
 		).toBeNull();
@@ -87,7 +86,6 @@ describe("radarr setup values", () => {
 		const target = getRadarrSetupTarget({
 			identityKey: "anilist:1",
 			status,
-			targetTitle: "Fallback",
 			storedDefaults: {},
 		});
 
@@ -95,7 +93,6 @@ describe("radarr setup values", () => {
 			mode: "edit",
 			key: "radarr:edit:anilist:1:11",
 			tmdbId: parseTmdbId(22),
-			title: "Editable Movie",
 			initialFormValues: {
 				qualityProfileId: parseProviderQualityProfileId(33),
 				rootFolderPath: "/media/movies",
@@ -122,7 +119,6 @@ describe("radarr setup values", () => {
 			getRadarrSetupTarget({
 				identityKey: "anilist:1",
 				status,
-				targetTitle: "Add Movie",
 				storedDefaults: {
 					rootFolderPath: "/defaults",
 					qualityProfileId: parseProviderQualityProfileId(44),
@@ -132,7 +128,6 @@ describe("radarr setup values", () => {
 			mode: "add",
 			key: "radarr:add:anilist:1:22",
 			tmdbId: parseTmdbId(22),
-			title: "Add Movie",
 			initialFormValues: {
 				rootFolderPath: "/defaults",
 				qualityProfileId: parseProviderQualityProfileId(44),

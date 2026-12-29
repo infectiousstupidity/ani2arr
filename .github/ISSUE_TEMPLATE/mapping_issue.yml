@@ -1,5 +1,5 @@
 name: Mapping issue
-description: Report a matching problem on AniList or MyAnimeList.
+description: Report a matching problem on AniList, AniChart, or MyAnimeList.
 title: "mapping: "
 labels:
   - mapping

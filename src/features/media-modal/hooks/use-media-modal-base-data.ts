@@ -55,19 +55,13 @@ export function useMediaModalBaseData(input: {
 			source,
 		],
 	);
-	const fallbackLookupTitle =
-		resolved.providerPayloadTitle === undefined ||
-		resolved.fallbackTitle === resolved.providerPayloadTitle
-			? undefined
-			: resolved.fallbackTitle;
 
 	return {
 		options,
 		resolvedMetadata: resolved.resolvedMetadata,
 		anilistHeaderData: resolved.anilistHeaderData,
 		providerRequestTitle: resolved.providerRequestTitle,
-		providerPayloadTitle: resolved.providerPayloadTitle,
-		fallbackLookupTitle,
+		hasTitle: resolved.hasTitle,
 		statusMetadata: resolved.statusMetadata,
 		statusReady:
 			source.source === "mal" ||

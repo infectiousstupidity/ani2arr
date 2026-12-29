@@ -39,6 +39,8 @@ body:
         - AniList anime page
         - AniList browse/search
         - AniChart
+        - MyAnimeList anime page
+        - MyAnimeList listings/search
         - Sonarr
         - Radarr
         - Seerr
@@ -74,6 +76,4 @@ body:
       label: Checklist
       options:
         - label: I have checked that this feature has not already been requested.
-          required: true
-        - label: This request is related to ani2arr's AniList, AniChart, Sonarr, Radarr, or Seerr workflow.
           required: true

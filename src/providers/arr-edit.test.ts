@@ -88,7 +88,6 @@ describe("Arr edit workflows", () => {
 			updateSonarrSeries(
 				{
 					tvdbId,
-					title: "Example Series",
 					beforeSend,
 					baseline: { ...existingSeries, freeformTags: [] },
 					form: {
@@ -177,7 +176,6 @@ describe("Arr edit workflows", () => {
 			await updateSonarrSeries(
 				{
 					tvdbId,
-					title: series.title,
 					baseline: { ...baseline, freeformTags: [] },
 					form: {
 						...(selectedRoot === undefined
@@ -236,7 +234,6 @@ describe("Arr edit workflows", () => {
 				updateSonarrSeries(
 					{
 						tvdbId,
-						title: existingSeries.title,
 						baseline: { ...existingSeries, freeformTags: [] },
 						form: {
 							qualityProfileId: updatedQualityProfileId,

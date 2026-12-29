@@ -80,20 +80,6 @@ const fakeApi: Record<string, (...args: unknown[]) => Promise<unknown>> = {
 			isInLibrary: false,
 		};
 	},
-	async getSeriesStatuses(inputs) {
-		await delay();
-		return (inputs as unknown[]).map(() => ({
-			mapping: { kind: "mapped", source: "upstream", providerId: 1 },
-			isInLibrary: false,
-		}));
-	},
-	async getMovieStatuses(inputs) {
-		await delay();
-		return (inputs as unknown[]).map(() => ({
-			mapping: { kind: "mapped", source: "upstream", providerId: 1 },
-			isInLibrary: false,
-		}));
-	},
 	async getAniListMetadata() {
 		await delay();
 		return { metadata: [] };

@@ -24,7 +24,6 @@ export type SonarrEditDefaults = {
 export type SonarrSetupTarget = {
 	key: string;
 	tvdbId: TvdbId;
-	title: string;
 	initialFormValues: SonarrFormState;
 	initialMonitoringAction: SonarrEditMonitoringAction;
 } & (
@@ -41,9 +40,7 @@ export type SonarrSetupTarget = {
 type CreateSonarrSetupTargetInput = {
 	identityKey: string;
 	status: GetSeriesStatusOutput | null | undefined;
-	targetTitle: string;
 	storedDefaults: Partial<SonarrFormState> | null | undefined;
-	providerFolderName?: string | null | undefined;
 };
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
@@ -141,10 +138,8 @@ export function canShowSonarrSetup(input: {
 
 export function getSonarrSetupTarget({
 	identityKey,
-	providerFolderName,
 	status,
 	storedDefaults,
-	targetTitle,
 }: CreateSonarrSetupTargetInput): SonarrSetupTarget | null {
 	if (hasFullSonarrEditItem(status)) {
 		const series = status.series;
@@ -154,7 +149,6 @@ export function getSonarrSetupTarget({
 			mode: "edit",
 			key: `sonarr:edit:${identityKey}:${series.id}`,
 			tvdbId: series.tvdbId,
-			title: series.title,
 			series,
 			initialFormValues: defaults.form,
 			initialMonitoringAction: defaults.monitoringAction,
@@ -168,16 +162,12 @@ export function getSonarrSetupTarget({
 	const tvdbId = parseTvdbIdOrNull(status.mapping.providerId);
 	if (tvdbId === null) return null;
 
-	const lookupFolderName =
-		providerFolderName?.trim() ||
-		readProviderFolderName(status.series) ||
-		undefined;
+	const lookupFolderName = readProviderFolderName(status.series) || undefined;
 
 	return {
 		mode: "add",
 		key: `sonarr:add:${identityKey}:${tvdbId}`,
 		tvdbId,
-		title: targetTitle,
 		initialFormValues: getSonarrAddDefaults(storedDefaults),
 		initialMonitoringAction: SONARR_EDIT_MONITORING_ACTION_DEFAULT,
 		...(lookupFolderName === undefined

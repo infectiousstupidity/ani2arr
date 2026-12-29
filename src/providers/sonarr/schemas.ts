@@ -184,18 +184,6 @@ export const SonarrTagSchema = v.object({
 	label: v.string(),
 });
 
-// Edit form values submitted from ani2arr before merging with the existing series.
-export const SonarrEditOptionsSchema = v.object({
-	monitored: v.boolean(),
-	monitorNewItems: SonarrMonitorNewItemsOptionSchema,
-	seasonFolder: v.boolean(),
-	qualityProfileId: ProviderQualityProfileIdSchema,
-	seriesType: SonarrSeriesTypeSchema,
-	path: v.string(),
-	rootFolderPath: v.string(),
-	tags: v.array(ProviderTagIdSchema),
-});
-
 // Lean library cache row derived from SonarrSeries.
 export const SonarrSeriesSnapshotSchema = v.object({
 	id: SonarrSeriesIdSchema,

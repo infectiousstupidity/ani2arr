@@ -144,9 +144,6 @@ export function useRadarrSetupForm(
 		formResourcesFailed,
 		source,
 		target,
-		providerPayloadTitle,
-		fallbackLookupTitle,
-		resolvedMetadata,
 		isConfigured,
 		formResources,
 		portalContainer,
@@ -210,12 +207,7 @@ export function useRadarrSetupForm(
 		event.preventDefault();
 		if (!event.isTrusted) return;
 
-		if (
-			!canSubmit ||
-			target === null ||
-			!connectionRevision ||
-			providerPayloadTitle === undefined
-		) {
+		if (!canSubmit || target === null || !connectionRevision) {
 			return;
 		}
 
@@ -223,12 +215,7 @@ export function useRadarrSetupForm(
 			source,
 			connectionRevision,
 			tmdbId: target.tmdbId,
-			title: providerPayloadTitle,
 			form: currentDraft,
-			...(fallbackLookupTitle === undefined
-				? {}
-				: { primaryTitleHint: fallbackLookupTitle }),
-			...(resolvedMetadata === null ? {} : { metadata: resolvedMetadata }),
 		};
 
 		if (target.mode === "edit") {

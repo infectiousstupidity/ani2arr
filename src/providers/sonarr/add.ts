@@ -21,7 +21,6 @@ import { resolveProviderTagIds } from "../provider-tags";
 
 type AddSonarrSeriesInput = {
 	tvdbId: TvdbId;
-	title: string;
 	form: SonarrFormState;
 	defaults: SonarrFormState;
 	credentials: ProviderCredentials;
@@ -79,7 +78,6 @@ export async function resolveSonarrAddPayload(input: {
 	beforeSend?: ProviderWriteGuard | undefined;
 	defaults: SonarrFormState;
 	form: SonarrFormState;
-	title: string;
 	tvdbId: TvdbId;
 }): Promise<SonarrAddSeriesPayload> {
 	const { client, credentials, defaults, form, tvdbId } = input;

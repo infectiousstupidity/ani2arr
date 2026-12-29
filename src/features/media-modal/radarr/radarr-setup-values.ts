@@ -16,7 +16,6 @@ import { areArraysEqual } from "../helpers";
 export type RadarrSetupTarget = {
 	key: string;
 	tmdbId: TmdbId;
-	title: string;
 	initialFormValues: RadarrFormState;
 } & (
 	| {
@@ -32,9 +31,7 @@ export type RadarrSetupTarget = {
 type CreateRadarrSetupTargetInput = {
 	identityKey: string;
 	status: GetMovieStatusOutput | null | undefined;
-	targetTitle: string;
 	storedDefaults: Partial<RadarrFormState> | null | undefined;
-	providerFolderName?: string | null | undefined;
 };
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
@@ -116,10 +113,8 @@ export function canShowRadarrSetup(input: {
 
 export function getRadarrSetupTarget({
 	identityKey,
-	providerFolderName,
 	status,
 	storedDefaults,
-	targetTitle,
 }: CreateRadarrSetupTargetInput): RadarrSetupTarget | null {
 	if (hasFullRadarrEditItem(status)) {
 		const movie = status.movie;
@@ -128,7 +123,6 @@ export function getRadarrSetupTarget({
 			mode: "edit",
 			key: `radarr:edit:${identityKey}:${movie.id}`,
 			tmdbId: movie.tmdbId,
-			title: movie.title,
 			movie,
 			initialFormValues: getRadarrEditDefaults(movie),
 		};
@@ -141,16 +135,12 @@ export function getRadarrSetupTarget({
 	const tmdbId = parseTmdbIdOrNull(status.mapping.providerId);
 	if (tmdbId === null) return null;
 
-	const lookupFolderName =
-		providerFolderName?.trim() ||
-		readProviderFolderName(status.movie) ||
-		undefined;
+	const lookupFolderName = readProviderFolderName(status.movie) || undefined;
 
 	return {
 		mode: "add",
 		key: `radarr:add:${identityKey}:${tmdbId}`,
 		tmdbId,
-		title: targetTitle,
 		initialFormValues: getRadarrAddDefaults(storedDefaults),
 		...(lookupFolderName === undefined
 			? {}

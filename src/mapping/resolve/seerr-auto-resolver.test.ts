@@ -8,6 +8,7 @@ import { parseAniListId } from "@/anilist/types";
 import {
 	captureAutomaticWriteToken,
 	clearAutoResults,
+	flushAutomaticStore,
 	getSeerrAutoResult,
 	setSeerrAutoResult,
 	type SeerrAutoResult,
@@ -16,7 +17,6 @@ import { MappingService } from "@/mapping/mapping.service";
 import { parseMyAnimeListId } from "@/myanimelist/types";
 import { parseTmdbId, parseTvdbId } from "@/providers/schemas";
 import { createSeerrAutoResolver } from "./seerr-auto-resolver";
-import { flushAutomaticStore } from "@/mapping/auto.store";
 
 // Automatic results persist in the background after a short delay; flush before raw reads.
 async function readPersisted(keys: string | string[]) {
