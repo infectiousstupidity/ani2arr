@@ -1,5 +1,3 @@
-/* oxlint-disable unicorn-js/prefer-https */
-
 import { describe, expect, it, vi } from "vitest";
 import { browser } from "wxt/browser";
 import { createDefaultExtensionOptions } from "./schema";
