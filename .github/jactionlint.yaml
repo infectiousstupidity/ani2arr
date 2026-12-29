@@ -2,3 +2,5 @@ profile: default
 rules:
   unpinned-uses:
     actions-lock: false
+  dependabot-cooldown:
+    days: 3
