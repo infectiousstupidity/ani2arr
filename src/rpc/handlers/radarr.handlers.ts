@@ -207,7 +207,6 @@ export const radarrHandlers = {
 			}),
 		]);
 
-		const libraryTmdbIds = library?.map((movie) => movie.tmdbId) ?? null;
 		const linkedAniListIdsByTmdbId: Record<number, number[]> = {};
 		const uniqueTmdbIds = new Set<TmdbId>();
 
@@ -218,6 +217,10 @@ export const radarrHandlers = {
 			}
 		}
 
+		const libraryTmdbIds =
+			library
+				?.filter((movie) => uniqueTmdbIds.has(movie.tmdbId))
+				.map((movie) => movie.tmdbId) ?? null;
 		const linkedAniListIds =
 			await mappingService.getLinkedAniListIdsByProviderIds(
 				"radarr",

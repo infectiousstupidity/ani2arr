@@ -4,7 +4,7 @@
 import { keepPreviousData, useMutation, useQuery } from "@tanstack/react-query";
 import type { AniListId, AniListMedia, AniListSeason } from "@/anilist/types";
 import { getAni2arrApi } from "@/rpc";
-import type { ExtensionError } from "@/shared/errors/error.types";
+import { ErrorCode, type ExtensionError } from "@/shared/errors/error.types";
 import type { GetAniListMetadataOutput } from "@/rpc/types";
 import { queryKeys, normalizeMetadataIds } from "./query-keys";
 
@@ -24,8 +24,9 @@ export const useAniListMedia = (
 		},
 		enabled: (opts?.enabled ?? true) && Boolean(anilistId),
 		staleTime: 14 * 24 * 60 * 60 * 1000,
-		gcTime: 60 * 24 * 60 * 60 * 1000, // 60 days
-		retry: 1,
+		// The background already retries AniList. Allow one lost RPC reply.
+		retry: (failures, error) =>
+			failures === 0 && error.code === ErrorCode.UNKNOWN_ERROR,
 		refetchOnWindowFocus: false,
 		refetchOnMount: true,
 	});
@@ -47,6 +48,7 @@ export const useAniListMetadataBatch = (
 		enabled: (options?.enabled ?? true) && normalizedIds.length > 0,
 		// Keep metadata for already-rendered cards while a grown ID list loads.
 		placeholderData: keepPreviousData,
+		networkMode: "always",
 		staleTime: 12 * 60 * 60 * 1000,
 		gcTime: 24 * 60 * 60 * 1000,
 		refetchOnWindowFocus: false,

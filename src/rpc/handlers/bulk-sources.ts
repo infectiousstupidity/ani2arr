@@ -57,15 +57,21 @@ export async function getBulkSources(sources: BulkSource[]) {
 		unique.set(source.anilistId, source);
 	}
 	const hidden = await getHiddenAnime();
-	// Even cards with a format need the bundled AniList season year.
-	const visible = [...unique.keys()].filter((id) => !Object.hasOwn(hidden, id));
+	const selected = [...unique.values()];
+	const missing = selected
+		.filter(
+			({ anilistId, format, seasonYear }) =>
+				!Object.hasOwn(hidden, anilistId) &&
+				(format == null || seasonYear == null),
+		)
+		.map(({ anilistId }) => anilistId);
 	const { metadata } =
-		visible.length > 0
-			? await anilistMetadataStore.getMetadata(visible)
+		missing.length > 0
+			? await anilistMetadataStore.getMetadata(missing)
 			: { metadata: [] };
 	const bundled = new Map(metadata.map((entry) => [entry.id, entry]));
 	return {
-		sources: [...unique.values()].map((source) => {
+		sources: selected.map((source) => {
 			const entry = bundled.get(source.anilistId);
 			return {
 				...source,

@@ -37,9 +37,10 @@ describe("AniList client", () => {
 			),
 		);
 
-		await expect(fetchAniListMedia(parseAniListId(301))).rejects.toThrow(
-			"AniList GraphQL Error: AniList exploded",
-		);
+		await expect(fetchAniListMedia(parseAniListId(301))).rejects.toMatchObject({
+			message: "AniList GraphQL Error: AniList exploded",
+			status: 500,
+		});
 	});
 
 	it("maps rate-limit responses with retry delay", async () => {

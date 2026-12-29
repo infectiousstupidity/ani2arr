@@ -252,7 +252,18 @@ const assertNoGraphqlErrors = (payload: unknown): void => {
 			.map((error) => asRecord(error)?.message)
 			.filter((value): value is string => typeof value === "string")
 			.join(", ") || "Unknown AniList GraphQL error";
-	throw new AniListError(`AniList GraphQL Error: ${message}`);
+	// Some GraphQL failures arrive over HTTP 200. Preserve an unambiguous
+	// status so the media service can skip retries for permanent errors.
+	const status = asRecord(errors[0])?.status;
+	throw new AniListError(
+		`AniList GraphQL Error: ${message}`,
+		typeof status === "number" &&
+			status >= 400 &&
+			status < 600 &&
+			errors.every((error) => asRecord(error)?.status === status)
+			? { status }
+			: undefined,
+	);
 };
 
 export async function fetchAniListMedia(id: AniListId): Promise<AniListMedia> {
@@ -331,6 +342,9 @@ export function parseMetadataBundle(
 				.map((chunk) => parseChunkRef(chunk))
 				.filter((chunk): chunk is AniListMetadataChunkRef => chunk !== null)
 		: [];
+	if (Array.isArray(raw.chunks) && chunks.length !== raw.chunks.length) {
+		throw new Error("Invalid AniList metadata chunk reference.");
+	}
 
 	return {
 		generatedAt,

@@ -217,23 +217,24 @@ export const sonarrHandlers = {
 			}),
 		]);
 
-		const libraryTvdbIds = library?.map((s) => s.tvdbId) ?? null;
-		const statsMap: Record<
-			number,
-			NonNullable<SonarrSeriesSnapshot["statistics"]>
-		> = {};
-		for (const s of library ?? []) {
-			if (s.statistics) {
-				statsMap[s.tvdbId] = s.statistics;
-			}
-		}
-
 		const linkedAniListIdsByTvdbId: Record<number, number[]> = {};
 		const uniqueTvdbIds = new Set<TvdbId>();
 		for (const series of results) {
 			const tvdbId = parseTvdbIdOrNull(series?.tvdbId);
 			if (tvdbId !== null) {
 				uniqueTvdbIds.add(tvdbId);
+			}
+		}
+
+		const matches = library?.filter((item) => uniqueTvdbIds.has(item.tvdbId));
+		const libraryTvdbIds = matches?.map((item) => item.tvdbId) ?? null;
+		const statsMap: Record<
+			number,
+			NonNullable<SonarrSeriesSnapshot["statistics"]>
+		> = {};
+		for (const s of matches ?? []) {
+			if (s.statistics) {
+				statsMap[s.tvdbId] = s.statistics;
 			}
 		}
 
