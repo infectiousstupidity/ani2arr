@@ -1,5 +1,4 @@
 /** Tests for public HTTP provider URL warning detection. */
-/* oxlint-disable unicorn-js/prefer-https */
 
 import { describe, expect, it } from "vitest";
 import { isPublicHttpProviderUrl } from "./insecure-url";
