@@ -12,10 +12,6 @@ export default {
 		"eslint-plugin-react-you-might-not-need-an-effect",
 		"eslint-plugin-no-unsanitized",
 		{
-			name: "react-js",
-			specifier: "eslint-plugin-react",
-		},
-		{
 			name: "import-x-js",
 			specifier: "eslint-plugin-import-x",
 		},
@@ -23,7 +19,6 @@ export default {
 			name: "react-refresh-js",
 			specifier: "eslint-plugin-react-refresh",
 		},
-		"eslint-plugin-regexp",
 	],
 	// Explicit rules preserve the reviewed presets rather than tracking category churn.
 	options: { reportUnusedDisableDirectives: "warn" },
@@ -326,9 +321,7 @@ export default {
 		"require-yield": "error",
 		"use-isnan": "error",
 		"valid-typeof": "error",
-		"regexp/prefer-d": "warn",
 		"import-x-js/no-unresolved": "error",
-		"react-js/no-deprecated": "error",
 		"react-refresh-js/only-export-components": [
 			"error",
 			{
