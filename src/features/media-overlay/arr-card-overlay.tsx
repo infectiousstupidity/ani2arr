@@ -72,7 +72,7 @@ export function ArrCardOverlay<TForm>({
 		providerLabel,
 		state: mediaAction.status.state,
 		errorSource: mediaAction.status.errorSource,
-		canQuickAdd: providerTitle !== null && defaultForm !== null,
+		canQuickAdd: mediaAction.status.action === "quick-add",
 	});
 	const hasMappingAction =
 		mediaAction.status.state !== "unconfigured" &&

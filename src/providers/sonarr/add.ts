@@ -13,7 +13,7 @@ import type {
 	ProviderTagId,
 	TvdbId,
 } from "../schemas";
-import type { ProviderCredentials } from "../types";
+import type { ProviderCredentials, ProviderWriteGuard } from "../types";
 import type { SonarrFormState } from "./form-state";
 import { createError } from "@/shared/errors/error-utils";
 import { ErrorCode } from "@/shared/errors/error.types";
@@ -25,6 +25,7 @@ type AddSonarrSeriesInput = {
 	form: SonarrFormState;
 	defaults: SonarrFormState;
 	credentials: ProviderCredentials;
+	beforeSend?: ProviderWriteGuard | undefined;
 };
 
 type AddSonarrSeriesDeps = {
@@ -65,20 +66,17 @@ export async function addSonarrSeries(
 	deps: AddSonarrSeriesDeps,
 ): Promise<SonarrSeries> {
 	const payload = await resolveSonarrAddPayload({
+		...input,
 		client: deps.client,
-		credentials: input.credentials,
-		defaults: input.defaults,
-		form: input.form,
-		title: input.title,
-		tvdbId: input.tvdbId,
 	});
 
-	return deps.client.addSeries(payload, input.credentials);
+	return deps.client.addSeries(payload, input.credentials, input.beforeSend);
 }
 
 export async function resolveSonarrAddPayload(input: {
 	client: SonarrClient;
 	credentials: ProviderCredentials;
+	beforeSend?: ProviderWriteGuard | undefined;
 	defaults: SonarrFormState;
 	form: SonarrFormState;
 	title: string;
@@ -158,6 +156,7 @@ export async function resolveSonarrAddPayload(input: {
 		credentials,
 		existingIds: form.tags,
 		freeformLabels: form.freeformTags,
+		beforeSend: input.beforeSend,
 	});
 
 	return buildAddSonarrSeriesPayload(series, {

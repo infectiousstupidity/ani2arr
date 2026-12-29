@@ -8,7 +8,7 @@ import type {
 	ProviderTagId,
 	TmdbId,
 } from "../schemas";
-import type { ProviderCredentials } from "../types";
+import type { ProviderCredentials, ProviderWriteGuard } from "../types";
 import type { RadarrClient } from "./client";
 import type { RadarrFormState } from "./form-state";
 import type { RadarrMinimumAvailability, RadarrMovieMonitor } from "./schemas";
@@ -24,6 +24,7 @@ type AddRadarrMovieInput = {
 	form: RadarrFormState;
 	defaults: RadarrFormState;
 	credentials: ProviderCredentials;
+	beforeSend?: ProviderWriteGuard | undefined;
 };
 
 type AddRadarrMovieDeps = {
@@ -80,19 +81,17 @@ export async function addRadarrMovie(
 	deps: AddRadarrMovieDeps,
 ): Promise<RadarrMovie> {
 	const payload = await resolveRadarrAddPayload({
+		...input,
 		client: deps.client,
-		credentials: input.credentials,
-		defaults: input.defaults,
-		form: input.form,
-		tmdbId: input.tmdbId,
 	});
 
-	return deps.client.addMovie(payload, input.credentials);
+	return deps.client.addMovie(payload, input.credentials, input.beforeSend);
 }
 
 export async function resolveRadarrAddPayload(input: {
 	client: RadarrClient;
 	credentials: ProviderCredentials;
+	beforeSend?: ProviderWriteGuard | undefined;
 	defaults: RadarrFormState;
 	form: RadarrFormState;
 	tmdbId: TmdbId;
@@ -153,6 +152,7 @@ export async function resolveRadarrAddPayload(input: {
 		credentials,
 		existingIds: form.tags,
 		freeformLabels: form.freeformTags,
+		beforeSend: input.beforeSend,
 	});
 
 	return buildAddRadarrMoviePayload(movie, {

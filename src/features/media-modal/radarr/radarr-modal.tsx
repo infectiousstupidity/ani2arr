@@ -110,10 +110,12 @@ export function RadarrModal({
 		resolvedMetadata: base.resolvedMetadata,
 		isConfigured,
 		formResources: formResources.data ?? null,
+		formResourcesFailed: formResources.isError,
+		connectionRevision: rawStatus?.connectionRevision,
 		portalContainer: contentContainer,
 		targetLoading: setupTargetLoading,
 		verificationFailed,
-		verificationSettled,
+		verificationSettled: verificationSettled && status.fetchStatus === "idle",
 		onClose,
 	});
 

@@ -3,8 +3,6 @@
 
 import type { ProviderRootFolderPathPreview } from "./provider-root-folder-select";
 import {
-	extractPathLeaf,
-	extractRelativeFolder,
 	joinRootAndFolder,
 	resolveRadarrEditPath,
 	shouldMoveProviderFiles,
@@ -51,28 +49,19 @@ export function buildEditPathPreview(input: {
 	existingMedia: EditPreviewSource;
 }): ProviderRootFolderPathPreview {
 	const currentPath = nonBlankPath(input.existingMedia.path);
-	const folderName =
-		extractRelativeFolder(
-			input.existingMedia.path,
-			input.existingMedia.rootFolderPath,
-		) ?? extractPathLeaf(input.existingMedia.path);
-	const selectedRootFolderPath =
-		nonBlankPath(input.selectedRootFolderPath) ??
-		nonBlankPath(input.existingMedia.rootFolderPath);
-	const selectedPreviewPath =
-		selectedRootFolderPath && folderName
-			? joinRootAndFolder(selectedRootFolderPath, folderName)
-			: null;
+	const root = nonBlankPath(input.existingMedia.rootFolderPath);
+	const selected = nonBlankPath(input.selectedRootFolderPath) ?? root;
+	const willMove = shouldMoveProviderFiles(root, selected);
 
+	// Sonarr generates the new series folder at save time.
 	return {
 		mode: "edit",
 		currentPath,
-		folderName,
-		selectedPreviewPath,
-		willMove: shouldMoveProviderFiles(currentPath, selectedPreviewPath),
-		getRootFolderDisplayPath: folderName
-			? (rootFolderPath) => joinRootAndFolder(rootFolderPath, folderName)
-			: undefined,
+		selectedPreviewPath: willMove ? selected : currentPath,
+		willMove,
+		generatedFolder: willMove,
+		getRootFolderDisplayPath: (folder) =>
+			shouldMoveProviderFiles(root, folder) ? folder : (currentPath ?? folder),
 	};
 }
 

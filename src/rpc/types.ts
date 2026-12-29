@@ -54,6 +54,7 @@ export type StatusInput = {
 };
 
 export type AddSonarrInput = {
+	connectionRevision: string;
 	source: SourceIdentity;
 	tvdbId: TvdbId;
 	title: string;
@@ -63,6 +64,8 @@ export type AddSonarrInput = {
 };
 
 export type UpdateSonarrInput = {
+	connectionRevision: string;
+	baseline: SonarrFormState & Pick<SonarrSeries, "id" | "path">;
 	source: SourceIdentity;
 	tvdbId: TvdbId;
 	title: string;
@@ -71,6 +74,7 @@ export type UpdateSonarrInput = {
 };
 
 export type AddRadarrInput = {
+	connectionRevision: string;
 	source: SourceIdentity;
 	tmdbId: TmdbId;
 	title: string;
@@ -80,6 +84,8 @@ export type AddRadarrInput = {
 };
 
 export type UpdateRadarrInput = {
+	connectionRevision: string;
+	baseline: RadarrFormState & Pick<RadarrMovie, "id" | "path">;
 	source: SourceIdentity;
 	tmdbId: TmdbId;
 	title: string;
@@ -256,6 +262,7 @@ export type GetProviderFormResourcesInput = {
 };
 
 interface ProviderStatusResponseBase {
+	connectionRevision?: string;
 	mapping: MappingResult;
 	isInLibrary: boolean | null;
 }

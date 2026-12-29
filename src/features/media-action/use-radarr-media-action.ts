@@ -22,7 +22,7 @@ export function useRadarrMediaAction(
 	const statusQuery = buildMediaActionStatusQuery(input);
 	const movieStatus = useMovieStatus(statusQuery.payload, statusQuery.options);
 	const addMovie = useAddMovie();
-	const mapping = movieStatus.data?.mapping;
+	const { mapping, connectionRevision } = movieStatus.data ?? {};
 	const tmdbId = parseTmdbIdOrNull(
 		mapping?.kind === "mapped" ? mapping.providerId : undefined,
 	);
@@ -32,15 +32,15 @@ export function useRadarrMediaAction(
 		provider: "radarr",
 		statusQuery: movieStatus,
 		addMutation: addMovie,
-		hasProviderId: tmdbId !== null || addMovie.data?.tmdbId != null,
+		hasProviderId: tmdbId !== null,
 		providerRouteSlug: getProviderRouteSlug(
 			"radarr",
-			movieStatus.data?.movie ?? addMovie.data ?? null,
+			movieStatus.data?.movie ?? null,
 		),
 		runQuickAdd: () => {
-			if (tmdbId !== null)
+			if (tmdbId !== null && connectionRevision !== undefined)
 				quickAddArrMedia(input, (details) =>
-					addMovie.mutate({ ...details, tmdbId }),
+					addMovie.mutate({ ...details, tmdbId, connectionRevision }),
 				);
 		},
 	});

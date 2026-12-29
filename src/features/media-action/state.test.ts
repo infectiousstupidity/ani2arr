@@ -10,7 +10,6 @@ const baseInput = {
 	isAdding: false,
 	hasAddError: false,
 	hasStatusError: false,
-	addSucceeded: false,
 	mapping: { kind: "mapped", source: "manual", providerId: 1 } as const,
 	isInLibrary: false,
 	hasProviderId: true,
@@ -48,12 +47,16 @@ describe("getMediaActionStatus", () => {
 				hasAddError: true,
 				hasStatusError: true,
 			}).action,
-		).toBe("retry-add");
+		).toBe("retry-status");
+
+		expect(
+			getMediaActionStatus({ ...baseInput, hasAddError: true }).action,
+		).toBe("open-setup");
 
 		expect(
 			getMediaActionStatus({
 				...baseInput,
-				mapping: { kind: "ambiguous", targets: [] },
+				hasAddError: true,
 				isInLibrary: true,
 			}).state,
 		).toBe("in-library");

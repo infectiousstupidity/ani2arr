@@ -24,7 +24,7 @@ export function getArrPrimaryLabel(input: ArrPrimaryLabelInput): string {
 			return `Adding to ${providerLabel}…`;
 		}
 		case "error": {
-			return input.errorSource === "add" ? "Retry add" : "Retry check";
+			return input.errorSource === "add" ? "Review add…" : "Retry check";
 		}
 		case "unmapped":
 		case "unknown": {
@@ -55,7 +55,7 @@ export function getArrPrimaryTooltip(
 		}
 		case "error": {
 			return input.errorSource === "add"
-				? `Unable to add this title to ${providerLabel}. Retry the add.`
+				? `Unable to confirm the add. Check ${providerLabel} before trying again.`
 				: `Unable to determine ${providerLabel} status right now. Retry the check.`;
 		}
 		case "unmapped": {
@@ -70,7 +70,7 @@ export function getArrPrimaryTooltip(
 		case "can-add": {
 			return input.canQuickAdd
 				? `Adds with your default ${providerLabel} settings.`
-				: `No default ${providerLabel} settings are available. Choose options before adding.`;
+				: `Choose ${providerLabel} options before adding.`;
 		}
 	}
 }

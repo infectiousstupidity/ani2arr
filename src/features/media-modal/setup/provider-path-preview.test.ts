@@ -4,7 +4,20 @@ import {
 	buildRadarrEditPathPreview,
 } from "./provider-path-preview";
 
-describe("Radarr edit path preview", () => {
+describe("Arr edit path preview", () => {
+	it("shows only the new root until Sonarr generates the folder", () => {
+		const preview = buildEditPathPreview({
+			existingMedia: { path: "/series/Custom", rootFolderPath: "/series" },
+			selectedRootFolderPath: "/series-4k",
+		});
+		expect(preview.selectedPreviewPath).toBe("/series-4k");
+		expect(preview.willMove).toBe(true);
+		expect(preview.generatedFolder).toBe(true);
+		expect(preview.getRootFolderDisplayPath?.("/series")).toBe(
+			"/series/Custom",
+		);
+	});
+
 	it.each([buildRadarrEditPathPreview, buildEditPathPreview])(
 		"preserves a trailing space in the configured root ($name)",
 		(buildPreview) => {

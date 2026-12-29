@@ -19,7 +19,7 @@ import type { BulkOperation, BulkResult } from "@/rpc/bulk";
 import { getProviderCredentials } from "@/settings/provider-config";
 import { getExtensionOptionsSnapshot } from "@/settings/store";
 import { normalizeError } from "@/shared/errors/error-utils";
-import { maintainArrMutationCache } from "./arr-mutation-cache";
+import { maintainArrMutationCache } from "./arr-mutation";
 import {
 	bulkDefaults,
 	getBulkDestination,
@@ -112,12 +112,15 @@ async function execute(
 		provider === "sonarr" ? sonarrLibrary : radarrLibrary
 	).captureCacheGuard();
 	const mappingsCurrent = captureAutomaticMappingGuard();
-	const current = () =>
-		resetCurrent() && connectionCurrent() && mappingsCurrent() && unchanged();
 	const options = await getExtensionOptionsSnapshot();
 	const credentials = getProviderCredentials(options, provider);
-	if (!credentials || !current() || !(await stillMatches(operation)))
-		return review;
+	if (!credentials) return review;
+	const current = () =>
+		resetCurrent() &&
+		connectionCurrent(credentials) &&
+		mappingsCurrent() &&
+		unchanged();
+	if (!current() || !(await stillMatches(operation))) return review;
 	const destination = await getBulkDestination(provider, options);
 	if (destination.revision !== revision || !current()) return review;
 	if (await isExisting(operation, credentials))

@@ -25,7 +25,7 @@ export function useSonarrMediaAction(
 		statusQuery.options,
 	);
 	const addSeries = useAddSeries();
-	const mapping = seriesStatus.data?.mapping;
+	const { mapping, connectionRevision } = seriesStatus.data ?? {};
 	const tvdbId = parseTvdbIdOrNull(
 		mapping?.kind === "mapped" ? mapping.providerId : undefined,
 	);
@@ -35,15 +35,15 @@ export function useSonarrMediaAction(
 		provider: "sonarr",
 		statusQuery: seriesStatus,
 		addMutation: addSeries,
-		hasProviderId: tvdbId !== null || addSeries.data?.tvdbId != null,
+		hasProviderId: tvdbId !== null,
 		providerRouteSlug: getProviderRouteSlug(
 			"sonarr",
-			seriesStatus.data?.series ?? addSeries.data ?? null,
+			seriesStatus.data?.series ?? null,
 		),
 		runQuickAdd: () => {
-			if (tvdbId !== null)
+			if (tvdbId !== null && connectionRevision !== undefined)
 				quickAddArrMedia(input, (details) =>
-					addSeries.mutate({ ...details, tvdbId }),
+					addSeries.mutate({ ...details, tvdbId, connectionRevision }),
 				);
 		},
 	});

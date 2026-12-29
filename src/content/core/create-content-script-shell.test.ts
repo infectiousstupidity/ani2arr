@@ -2,8 +2,15 @@
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { ContentScriptContext } from "wxt/utils/content-script-context";
+import { parseAniListId } from "@/anilist/types";
+import { createExtensionQueryClient } from "@/queries/query-client";
+import { queryKeys } from "@/queries/query-keys";
+import { bumpProviderLibraryRevision } from "@/rpc/revision-signals";
 import { createDefaultPublicOptions } from "@/settings/schema";
-import { createContentEntrypointShell } from "./create-content-script-shell";
+import {
+	createContentEntrypointShell,
+	type ContentEntrypointShellOptions,
+} from "./create-content-script-shell";
 
 const getPublicOptionsSnapshotMock = vi.hoisted(() => vi.fn());
 
@@ -33,12 +40,13 @@ function createFakeContentScriptContext(): ContentScriptContext {
 	} as unknown as ContentScriptContext;
 }
 
-type ShellOptions = Parameters<typeof createContentEntrypointShell>[0];
+type ShellOptions = Omit<ContentEntrypointShellOptions, "queryClient">;
 
 function startShell(options: ShellOptions): Promise<void> {
-	return createContentEntrypointShell(options)(
-		createFakeContentScriptContext(),
-	);
+	return createContentEntrypointShell({
+		...options,
+		queryClient: createExtensionQueryClient(),
+	})(createFakeContentScriptContext());
 }
 
 function dispatchLocationChange(url: string): void {
@@ -79,6 +87,50 @@ describe("createContentEntrypointShell", () => {
 		await vi.waitFor(() => {
 			expect(mountedUrls).toEqual([ROOT_URL, ANIME_URL]);
 		});
+	});
+
+	it("discards late library reads while browse is unmounted without refreshing AniList", async () => {
+		const ctx = createFakeContentScriptContext();
+		const client = createExtensionQueryClient({ staleTime: Infinity });
+		const mount = vi.fn();
+		const remove = vi.fn();
+		await createContentEntrypointShell({
+			queryClient: client,
+			isEligible: ({ url }) => url === ROOT_URL,
+			mount,
+			remove,
+		})(ctx);
+
+		const id = parseAniListId(42);
+		const queryKey = queryKeys.providerMediaStatus("sonarr", {
+			source: { source: "anilist", id },
+		});
+		const metadata = queryKeys.aniListMetadata([id]);
+		client.setQueryData(metadata, "cached");
+		const old = Promise.withResolvers<string>();
+		const pending = client.prefetchQuery({
+			queryKey,
+			queryFn: () => old.promise,
+		});
+
+		dispatchLocationChange(ANIME_URL);
+		await vi.waitFor(() => expect(remove).toHaveBeenCalledOnce());
+		await bumpProviderLibraryRevision("sonarr");
+		old.resolve("not in library");
+		await pending;
+		dispatchLocationChange(ROOT_URL);
+		await vi.waitFor(() => expect(mount).toHaveBeenCalledTimes(2));
+		expect(client.getQueryData(queryKey)).toBeUndefined();
+		expect(client.getQueryState(metadata)).toMatchObject({
+			data: "cached",
+			isInvalidated: false,
+		});
+
+		vi.mocked(ctx.onInvalidated).mock.lastCall?.[0]();
+		client.setQueryData(queryKey, "detached");
+		await bumpProviderLibraryRevision("sonarr");
+		expect(client.getQueryState(queryKey)?.isInvalidated).toBe(false);
+		client.clear();
 	});
 
 	it("aborts pending initial eligibility and reconciles a navigation", async () => {

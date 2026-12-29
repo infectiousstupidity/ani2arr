@@ -11,7 +11,6 @@ import { sourceIdentityKey } from "@/mapping/source-identity";
 import { useAniListMetadataBatch } from "@/queries/anilist";
 import { useMappingIdentities, useSourceAniListIdMap } from "@/queries/mapping";
 import { usePublicOptions } from "@/queries/options";
-import { useA2aBroadcasts } from "@/queries/use-a2a-broadcasts";
 import { useKeyboardFocus } from "@/shared/hooks/use-keyboard-focus";
 import { useTheme } from "@/shared/hooks/use-theme";
 import type { MappingIdentity } from "@/rpc/types";
@@ -79,7 +78,6 @@ export function ProviderOverlays({
 	const mediaModal = useMediaModalState();
 	useTheme(hostRef);
 	useKeyboardFocus(portalContainer);
-	useA2aBroadcasts();
 	const overlaysEnabled = providerOverlaysEnabled(publicOptions);
 	const sourcesMissingAniListIds = useMemo(
 		() =>

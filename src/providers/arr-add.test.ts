@@ -18,6 +18,7 @@ const credentials = {
 	apiKey: "secret",
 };
 
+const beforeSend = vi.fn();
 const qualityProfileId = 99 as ProviderQualityProfileId;
 const existingTagId = 7 as ProviderTagId;
 const createdTagId = 8 as ProviderTagId;
@@ -74,12 +75,17 @@ describe("Arr add workflows", () => {
 					},
 					defaults: { freeformTags: [] },
 					credentials,
+					beforeSend,
 				},
 				{ client: client as unknown as SonarrClient },
 			),
 		).resolves.toBe(createdSeries);
 
-		expect(client.createTag).toHaveBeenCalledWith("new-tag", credentials);
+		expect(client.createTag).toHaveBeenCalledWith(
+			"new-tag",
+			credentials,
+			beforeSend,
+		);
 		expect(client.addSeries).toHaveBeenCalledWith(
 			expect.objectContaining({
 				tvdbId,
@@ -96,6 +102,7 @@ describe("Arr add workflows", () => {
 				},
 			}),
 			credentials,
+			beforeSend,
 		);
 	});
 
@@ -146,6 +153,7 @@ describe("Arr add workflows", () => {
 					},
 					defaults: { freeformTags: [] },
 					credentials,
+					beforeSend,
 				},
 				{ client: client as unknown as RadarrClient },
 			),
@@ -169,6 +177,7 @@ describe("Arr add workflows", () => {
 				},
 			}),
 			credentials,
+			beforeSend,
 		);
 	});
 

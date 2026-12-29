@@ -10,7 +10,6 @@ import {
 } from "@/background/api-services";
 import {
 	getProviderConfig,
-	requireProviderConfig,
 	requireProviderCredentials,
 } from "@/background/provider-config";
 import { getUniqueAniListIdForSource } from "@/mapping/upstream.store";
@@ -39,7 +38,11 @@ import {
 	logError,
 	normalizeError,
 } from "@/shared/errors/error-utils";
-import { maintainArrMutationCache } from "./arr-mutation-cache";
+import {
+	connectionRevision,
+	maintainArrMutationCache,
+	prepareArrWrite,
+} from "./arr-mutation";
 import { normalizeInputCredentials } from "./provider-credentials";
 
 export const sonarrHandlers = {
@@ -75,10 +78,15 @@ export const sonarrHandlers = {
 		if (mapping.kind !== "mapped") return { mapping, isInLibrary: null };
 
 		const tvdbId = parseTvdbIdOrNull(mapping.providerId);
-		if (tvdbId === null || !isResetCurrent() || !isProviderCurrent()) {
+		if (
+			tvdbId === null ||
+			!isResetCurrent() ||
+			!isProviderCurrent(credentials)
+		) {
 			return { mapping, isInLibrary: null };
 		}
 
+		const revision = await connectionRevision(credentials);
 		const libraryStatus = await sonarrLibrary.getSeriesLibraryStatusByTvdbId({
 			tvdbId,
 			credentials,
@@ -87,24 +95,26 @@ export const sonarrHandlers = {
 				await bumpProviderLibraryRevision("sonarr");
 			},
 		});
-		if (!isResetCurrent() || !isProviderCurrent()) {
+		if (!isResetCurrent() || !isProviderCurrent(credentials)) {
 			return { mapping, isInLibrary: null };
 		}
 
 		return {
 			mapping,
+			connectionRevision: revision,
 			isInLibrary: libraryStatus.isInLibrary,
 			...(libraryStatus.series ? { series: libraryStatus.series } : {}),
 		};
 	},
 
 	async addToSonarr(input: AddSonarrInput) {
-		const isCurrent = sonarrLibrary.captureCacheGuard();
-		const { credentials, options } = await requireProviderConfig("sonarr");
+		const { credentials, options, isCurrent, beforeSend } =
+			await prepareArrWrite("sonarr", input, input.tvdbId);
 		const created = await addSonarrSeries(
 			{
 				tvdbId: input.tvdbId,
 				title: input.title,
+				beforeSend,
 				form: input.form,
 				defaults: options.providers.sonarr.defaults,
 				credentials,
@@ -123,14 +133,19 @@ export const sonarrHandlers = {
 	},
 
 	async updateSonarrSeries(input: UpdateSonarrInput) {
-		const isCurrent = sonarrLibrary.captureCacheGuard();
-		const credentials = await requireProviderCredentials("sonarr");
+		const { credentials, isCurrent, beforeSend } = await prepareArrWrite(
+			"sonarr",
+			input,
+			input.tvdbId,
+		);
 		let updated: Awaited<ReturnType<typeof updateSonarrSeriesProvider>>;
 		try {
 			updated = await updateSonarrSeriesProvider(
 				{
 					tvdbId: input.tvdbId,
 					title: input.title,
+					beforeSend,
+					baseline: input.baseline,
 					form: input.form,
 					credentials,
 					...(input.monitoringAction === undefined

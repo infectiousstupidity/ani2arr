@@ -132,7 +132,7 @@ describe("query keys", () => {
 		).toEqual(normalizeSeerrTargetRequest({ source, mediaType: "tv" }));
 	});
 
-	it("keeps execution controls out of resource keys", () => {
+	it("normalizes title and metadata independently of verification options", () => {
 		const source = { source: "anilist", id: aid(1) } as const;
 		const normalStatus: StatusInput = { source, title: "Title" };
 		const forcedStatus: StatusInput = {
@@ -141,16 +141,8 @@ describe("query keys", () => {
 			force_mapping_retry: true,
 		};
 
-		expect(
-			queryKeys.providerMediaStatus(
-				"sonarr",
-				normalizeSonarrStatusRequest(normalStatus),
-			),
-		).toEqual(
-			queryKeys.providerMediaStatus(
-				"sonarr",
-				normalizeSonarrStatusRequest(forcedStatus),
-			),
+		expect(normalizeSonarrStatusRequest(normalStatus)).toEqual(
+			normalizeSonarrStatusRequest(forcedStatus),
 		);
 	});
 

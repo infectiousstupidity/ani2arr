@@ -31,7 +31,6 @@ vi.mock("@/settings/hidden-anime", () => ({
 	watchHiddenAnime: () => vi.fn(),
 }));
 vi.mock("@/rpc", () => ({ getAni2arrApi: () => rpc }));
-vi.mock("@/queries/use-a2a-broadcasts", () => ({ useA2aBroadcasts: () => {} }));
 
 function mal(id: number) {
 	return { source: "mal" as const, id: parseMyAnimeListId(id) };

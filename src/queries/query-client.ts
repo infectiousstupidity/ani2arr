@@ -26,6 +26,8 @@ export function createExtensionQueryClient(
 ): QueryClient {
 	return new QueryClient({
 		defaultOptions: {
+			// RPC writes must run now or fail, never queue for a later reconnect.
+			mutations: { networkMode: "always", retry: false },
 			queries: {
 				staleTime: options?.staleTime ?? 5 * 60 * 1000,
 				gcTime: 30 * 60 * 1000,

@@ -7,6 +7,7 @@ export function BaseProviderSetupPanel(props: {
 	providerName: string;
 	isConfigured: boolean;
 	hasFormResources: boolean;
+	formResourcesFailed: boolean;
 	headerDescription: string;
 	statusNotice?: ReactNode;
 	children: ReactNode;
@@ -15,13 +16,21 @@ export function BaseProviderSetupPanel(props: {
 		providerName,
 		isConfigured,
 		hasFormResources,
+		formResourcesFailed,
 		headerDescription,
 		statusNotice,
 		children,
 	} = props;
 
 	let setupContent: ReactNode;
-	if (isConfigured && hasFormResources) {
+	if (isConfigured && formResourcesFailed) {
+		setupContent = (
+			<p role="alert" className="py-8 text-center text-sm text-error">
+				Could not load {providerName} folders, profiles and tags. Reopen this
+				window to try again.
+			</p>
+		);
+	} else if (isConfigured && hasFormResources) {
 		setupContent = (
 			<div className="space-y-3">
 				{statusNotice ? (

@@ -1,31 +1,27 @@
 /** Sonarr edit workflow for full-resource update saves and monitoring actions. */
-// src/providers/sonarr/edit.ts
 
-import type { SonarrEditOptions, SonarrSeries } from "./types";
-import type { SonarrClient } from "./client";
-import type { SonarrFormState } from "./form-state";
-import type { SonarrEditMonitoringAction } from "./schemas";
-import type {
-	ProviderQualityProfileId,
-	SonarrSeriesId,
-	TvdbId,
-} from "../schemas";
-import type { ProviderCredentials } from "../types";
 import { createError, normalizeError } from "@/shared/errors/error-utils";
 import { ErrorCode } from "@/shared/errors/error.types";
+import { editConflict, editedValue, prepareArrEdit } from "../arr-edit";
 import {
 	joinRootAndFolder,
 	shouldMoveProviderFiles,
 } from "../provider-media-paths";
 import { resolveProviderTagIds } from "../provider-tags";
-
-type SonarrSeriesChanges = Partial<SonarrEditOptions>;
+import type { SonarrSeriesId, TvdbId } from "../schemas";
+import type { ProviderCredentials, ProviderWriteGuard } from "../types";
+import type { SonarrClient } from "./client";
+import type { SonarrFormState } from "./form-state";
+import type { SonarrEditMonitoringAction } from "./schemas";
+import type { SonarrSeries } from "./types";
 
 type UpdateSonarrSeriesInput = {
 	tvdbId: TvdbId;
 	title: string;
 	form: SonarrFormState;
 	monitoringAction?: SonarrEditMonitoringAction;
+	baseline: SonarrFormState & Pick<SonarrSeries, "id" | "path">;
+	beforeSend?: ProviderWriteGuard;
 	credentials: ProviderCredentials;
 };
 
@@ -33,38 +29,78 @@ type UpdateSonarrSeriesDeps = {
 	client: SonarrClient;
 };
 
-type ResolvedSonarrSeriesUpdate = {
-	seriesId: SonarrSeriesId;
-	payload: SonarrSeries;
-	moveFiles: boolean;
-};
-
-function buildUpdateSonarrSeriesPayload(
-	series: SonarrSeries,
-	changes: SonarrSeriesChanges,
-): SonarrSeries {
-	return {
-		...series,
-		...changes,
-	};
-}
-
 export async function updateSonarrSeries(
 	input: UpdateSonarrSeriesInput,
 	deps: UpdateSonarrSeriesDeps,
 ): Promise<SonarrSeries> {
-	const resolvedUpdate = await resolveSonarrSeriesUpdate({
-		client: deps.client,
-		credentials: input.credentials,
-		form: input.form,
-		tvdbId: input.tvdbId,
+	const { tvdbId, credentials, form, baseline, beforeSend } = input;
+	const { client } = deps;
+
+	if (!Number.isFinite(tvdbId)) {
+		throw createError(
+			ErrorCode.VALIDATION_ERROR,
+			"Missing or invalid TVDB ID for update.",
+			"Unable to update this series because its TVDB ID is unknown.",
+		);
+	}
+
+	if (!Number.isSafeInteger(baseline.id) || baseline.id <= 0) editConflict();
+	const baseSeries = await client.getSeriesById(baseline.id, credentials);
+
+	if (baseSeries.tvdbId !== tvdbId) editConflict();
+	const changes = prepareArrEdit(baseSeries, baseline, form);
+	const seasonFolder = editedValue(
+		baseSeries.seasonFolder,
+		baseline.seasonFolder,
+		form.seasonFolder,
+	);
+	const seriesType = editedValue(
+		baseSeries.seriesType,
+		baseline.seriesType,
+		form.seriesType,
+	);
+	const monitorNewItems = editedValue(
+		baseSeries.monitorNewItems,
+		baseline.monitorNewItems,
+		form.monitorNewItems,
+	);
+	const rootFolderChanged = shouldMoveProviderFiles(
+		baseSeries.rootFolderPath,
+		changes.rootFolderPath,
+	);
+	const path = rootFolderChanged
+		? await resolveMovedSeriesPath({
+				client,
+				credentials,
+				rootFolderPath: changes.rootFolderPath,
+				seriesId: baseSeries.id,
+			})
+		: baseSeries.path;
+	const tags = await resolveProviderTagIds({
+		provider: "sonarr",
+		client,
+		credentials,
+		existingIds: changes.tags,
+		freeformLabels: form.freeformTags,
+		beforeSend,
 	});
 
-	const updated = await deps.client.updateSeries(
-		resolvedUpdate.seriesId,
-		resolvedUpdate.payload,
-		input.credentials,
-		{ moveFiles: resolvedUpdate.moveFiles },
+	const updated = await client.updateSeries(
+		baseSeries.id,
+		{
+			...baseSeries,
+			...changes,
+			path,
+			tags,
+			seasonFolder,
+			seriesType,
+			monitorNewItems,
+		},
+		credentials,
+		{
+			moveFiles: shouldMoveProviderFiles(baseSeries.path, path),
+			...(beforeSend && { beforeSend }),
+		},
 	);
 
 	if (
@@ -75,123 +111,44 @@ export async function updateSonarrSeries(
 	}
 
 	try {
-		await deps.client.setSeriesMonitorMode(
-			resolvedUpdate.seriesId,
+		await client.setSeriesMonitorMode(
+			baseSeries.id,
 			input.monitoringAction,
-			input.credentials,
+			credentials,
+			beforeSend ? { beforeSend } : {},
 		);
 	} catch (error) {
 		const normalized = normalizeError(error);
 		throw createError(
 			normalized.code,
-			`Updated Sonarr series ${resolvedUpdate.seriesId}, but applying monitoring action '${input.monitoringAction}' failed: ${normalized.message}`,
+			`Updated Sonarr series ${baseSeries.id}, but applying monitoring action '${input.monitoringAction}' failed: ${normalized.message}`,
 			`The series was updated, but Sonarr could not apply the monitoring action. ${normalized.userMessage}`,
 			{
 				...normalized.details,
 				partialSuccess: true,
 				step: "monitoringAction",
 				monitoringAction: input.monitoringAction,
-				seriesId: resolvedUpdate.seriesId,
+				seriesId: baseSeries.id,
 			},
 		);
 	}
 
 	try {
-		return await deps.client.getSeriesById(
-			resolvedUpdate.seriesId,
-			input.credentials,
-		);
+		return await client.getSeriesById(baseSeries.id, credentials);
 	} catch (error) {
 		const normalized = normalizeError(error);
 		throw createError(
 			normalized.code,
-			`Saved Sonarr series ${resolvedUpdate.seriesId} and its monitoring changes, but readback failed: ${normalized.message}`,
+			`Saved Sonarr series ${baseSeries.id} and its monitoring changes, but readback failed: ${normalized.message}`,
 			"The series and monitoring changes were saved, but Sonarr could not reload the series.",
 			{
 				...normalized.details,
 				partialSuccess: true,
 				step: "readback",
-				seriesId: resolvedUpdate.seriesId,
+				seriesId: baseSeries.id,
 			},
 		);
 	}
-}
-
-async function resolveSonarrSeriesUpdate(input: {
-	client: SonarrClient;
-	credentials: ProviderCredentials;
-	form: SonarrFormState;
-	tvdbId: TvdbId;
-}): Promise<ResolvedSonarrSeriesUpdate> {
-	const { client, credentials, form, tvdbId } = input;
-
-	if (!Number.isFinite(tvdbId)) {
-		throw createError(
-			ErrorCode.VALIDATION_ERROR,
-			"Missing or invalid TVDB ID for update.",
-			"Unable to update this series because its TVDB ID is unknown.",
-		);
-	}
-
-	const existing = await client.findSeriesByTvdbId(tvdbId, credentials);
-	if (!existing) {
-		throw createError(
-			ErrorCode.VALIDATION_ERROR,
-			`Series with TVDB ID ${tvdbId} not found in Sonarr.`,
-			"Cannot edit because this series is not present in your Sonarr library.",
-		);
-	}
-
-	const baseSeries = await client.getSeriesById(existing.id, credentials);
-
-	const qualityProfileId = resolveRequiredQualityProfileId({
-		value: form.qualityProfileId,
-		fallback: baseSeries.qualityProfileId,
-	});
-	const rootFolderPath = resolveRequiredRootFolderPath({
-		value: form.rootFolderPath,
-		fallback: baseSeries.rootFolderPath,
-	});
-	const tags = await resolveProviderTagIds({
-		provider: "sonarr",
-		client,
-		credentials,
-		existingIds: form.tags,
-		freeformLabels: form.freeformTags,
-	});
-
-	const seasonFolder = form.seasonFolder ?? baseSeries.seasonFolder;
-	const seriesType = form.seriesType ?? baseSeries.seriesType;
-	const monitored = form.monitored ?? baseSeries.monitored;
-	const monitorNewItems = form.monitorNewItems ?? baseSeries.monitorNewItems;
-	const rootFolderChanged = shouldMoveProviderFiles(
-		baseSeries.rootFolderPath,
-		rootFolderPath,
-	);
-	const nextPath = rootFolderChanged
-		? await resolveMovedSeriesPath({
-				client,
-				credentials,
-				rootFolderPath,
-				seriesId: baseSeries.id,
-			})
-		: baseSeries.path;
-	const moveFiles = shouldMoveProviderFiles(baseSeries.path, nextPath);
-
-	return {
-		seriesId: baseSeries.id,
-		moveFiles,
-		payload: buildUpdateSonarrSeriesPayload(baseSeries, {
-			qualityProfileId,
-			rootFolderPath,
-			path: nextPath,
-			seasonFolder,
-			seriesType,
-			monitored,
-			monitorNewItems,
-			tags,
-		}),
-	};
 }
 
 async function resolveMovedSeriesPath(input: {
@@ -215,41 +172,4 @@ async function resolveMovedSeriesPath(input: {
 	}
 
 	return joinRootAndFolder(input.rootFolderPath, folderName);
-}
-
-function resolveRequiredQualityProfileId(input: {
-	value: ProviderQualityProfileId | undefined;
-	fallback: ProviderQualityProfileId | undefined;
-}): ProviderQualityProfileId {
-	const resolvedValue =
-		typeof input.value === "number" && Number.isFinite(input.value)
-			? input.value
-			: input.fallback;
-
-	if (typeof resolvedValue !== "number" || !Number.isFinite(resolvedValue)) {
-		throw createError(
-			ErrorCode.VALIDATION_ERROR,
-			"Missing Sonarr quality profile for update.",
-			"Select a Sonarr quality profile before updating this series.",
-		);
-	}
-
-	return resolvedValue;
-}
-
-function resolveRequiredRootFolderPath(input: {
-	value: string | undefined;
-	fallback: string | undefined;
-}): string {
-	const resolvedValue = input.value?.trim() ? input.value : input.fallback;
-
-	if (!resolvedValue?.trim()) {
-		throw createError(
-			ErrorCode.VALIDATION_ERROR,
-			"Missing Sonarr root folder for update.",
-			"Select a Sonarr root folder before updating this series.",
-		);
-	}
-
-	return resolvedValue;
 }

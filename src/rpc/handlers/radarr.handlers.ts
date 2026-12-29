@@ -9,7 +9,6 @@ import {
 } from "@/background/api-services";
 import {
 	getProviderConfig,
-	requireProviderConfig,
 	requireProviderCredentials,
 } from "@/background/provider-config";
 import { getUniqueAniListIdForSource } from "@/mapping/upstream.store";
@@ -37,7 +36,11 @@ import {
 	logError,
 	normalizeError,
 } from "@/shared/errors/error-utils";
-import { maintainArrMutationCache } from "./arr-mutation-cache";
+import {
+	connectionRevision,
+	maintainArrMutationCache,
+	prepareArrWrite,
+} from "./arr-mutation";
 import { normalizeInputCredentials } from "./provider-credentials";
 
 export const radarrHandlers = {
@@ -73,10 +76,15 @@ export const radarrHandlers = {
 		if (mapping.kind !== "mapped") return { mapping, isInLibrary: null };
 
 		const tmdbId = parseTmdbIdOrNull(mapping.providerId);
-		if (tmdbId === null || !isResetCurrent() || !isProviderCurrent()) {
+		if (
+			tmdbId === null ||
+			!isResetCurrent() ||
+			!isProviderCurrent(credentials)
+		) {
 			return { mapping, isInLibrary: null };
 		}
 
+		const revision = await connectionRevision(credentials);
 		const libraryStatus = await radarrLibrary.getMovieLibraryStatusByTmdbId({
 			tmdbId,
 			credentials,
@@ -85,23 +93,25 @@ export const radarrHandlers = {
 				await bumpProviderLibraryRevision("radarr");
 			},
 		});
-		if (!isResetCurrent() || !isProviderCurrent()) {
+		if (!isResetCurrent() || !isProviderCurrent(credentials)) {
 			return { mapping, isInLibrary: null };
 		}
 
 		return {
 			mapping,
+			connectionRevision: revision,
 			isInLibrary: libraryStatus.isInLibrary,
 			...(libraryStatus.movie ? { movie: libraryStatus.movie } : {}),
 		};
 	},
 
 	async addToRadarr(input: AddRadarrInput) {
-		const isCurrent = radarrLibrary.captureCacheGuard();
-		const { credentials, options } = await requireProviderConfig("radarr");
+		const { credentials, options, isCurrent, beforeSend } =
+			await prepareArrWrite("radarr", input, input.tmdbId);
 		const created = await addRadarrMovie(
 			{
 				tmdbId: input.tmdbId,
+				beforeSend,
 				form: input.form,
 				defaults: options.providers.radarr.defaults,
 				credentials,
@@ -120,11 +130,16 @@ export const radarrHandlers = {
 	},
 
 	async updateRadarrMovie(input: UpdateRadarrInput) {
-		const isCurrent = radarrLibrary.captureCacheGuard();
-		const credentials = await requireProviderCredentials("radarr");
+		const { credentials, isCurrent, beforeSend } = await prepareArrWrite(
+			"radarr",
+			input,
+			input.tmdbId,
+		);
 		const updated = await updateRadarrMovieProvider(
 			{
 				tmdbId: input.tmdbId,
+				beforeSend,
+				baseline: input.baseline,
 				form: input.form,
 				credentials,
 			},

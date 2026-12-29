@@ -1,8 +1,10 @@
 /** Shared content-script shell orchestration for eligibility, remount, and cleanup. */
 // src/content/core/create-content-script-shell.ts
 
+import type { QueryClient } from "@tanstack/react-query";
 import { browser } from "wxt/browser";
 import type { ContentScriptContext } from "wxt/utils/content-script-context";
+import { watchA2aBroadcasts } from "@/queries/use-a2a-broadcasts";
 import {
 	getPublicOptionsSnapshot,
 	PUBLIC_OPTIONS_CHANGE_KEY,
@@ -19,6 +21,7 @@ export interface ContentEntrypointShellContext {
 }
 
 export interface ContentEntrypointShellOptions {
+	queryClient: QueryClient;
 	isEligible: (
 		context: ContentEntrypointShellContext,
 	) => boolean | Promise<boolean>;
@@ -150,9 +153,12 @@ export const createContentEntrypointShell = (
 		};
 
 		browser.storage.onChanged.addListener(onStorageChanged);
+		// The cache outlives the React root when navigating between SPA routes.
+		const stopBroadcasts = watchA2aBroadcasts(options.queryClient);
 
 		ctx.onInvalidated(() => {
 			activeController?.abort();
+			stopBroadcasts();
 			browser.storage.onChanged.removeListener(onStorageChanged);
 			void removeSafely(options, location.href);
 		});

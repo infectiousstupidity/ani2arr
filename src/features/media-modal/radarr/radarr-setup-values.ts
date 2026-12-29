@@ -45,7 +45,9 @@ const hasEditableProviderFields = (value: Record<string, unknown>): boolean =>
 	typeof value.qualityProfileId === "number";
 
 const hasEditableRadarrFields = (value: Record<string, unknown>): boolean =>
-	hasEditableProviderFields(value) && typeof value.monitored === "boolean";
+	hasEditableProviderFields(value) &&
+	typeof value.path === "string" &&
+	typeof value.monitored === "boolean";
 
 const isFullRadarrMovie = (value: unknown): value is RadarrMovie =>
 	isRecord(value) &&

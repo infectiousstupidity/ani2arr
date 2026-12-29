@@ -39,12 +39,13 @@ interface MediaActionStatusOptions {
 }
 
 interface MediaActionStatusData {
+	connectionRevision?: string;
 	mapping: MappingResult;
 	isInLibrary: boolean | null;
 }
 
 interface MediaActionStatusQuery {
-	isLoading: boolean;
+	isPlaceholderData: boolean;
 	fetchStatus: "fetching" | "paused" | "idle";
 	data: MediaActionStatusData | undefined;
 	isError: boolean;
@@ -52,11 +53,9 @@ interface MediaActionStatusQuery {
 }
 
 interface MediaActionMutationState {
-	data: unknown;
+	isIdle: boolean;
 	isPending: boolean;
 	isError: boolean;
-	isSuccess: boolean;
-	reset(): void;
 }
 
 type UseMediaActionInput<TForm> = MediaActionInputBase<TForm> & {
@@ -68,12 +67,13 @@ type UseMediaActionInput<TForm> = MediaActionInputBase<TForm> & {
 	runQuickAdd(): void;
 };
 
-function isQueryChecking(input: {
-	isLoading: boolean;
-	fetchStatus: "fetching" | "paused" | "idle";
-	data: unknown;
-}): boolean {
-	return input.isLoading || (input.fetchStatus === "fetching" && !input.data);
+type ArrDefaults = {
+	qualityProfileId?: number | undefined;
+	rootFolderPath?: string | undefined;
+};
+
+export function isArrAddReady(form: ArrDefaults | null): boolean {
+	return Boolean(form?.qualityProfileId && form.rootFolderPath?.trim());
 }
 
 function shouldEnableStatus(input: MediaActionInputBase<unknown>): boolean {
@@ -127,22 +127,27 @@ export function quickAddArrMedia<TForm>(
 	});
 }
 
-export function useMediaAction<TForm>(
+export function useMediaAction<TForm extends ArrDefaults>(
 	input: UseMediaActionInput<TForm>,
 ): MediaAction {
 	const mapping = input.statusQuery.data?.mapping;
 	const status = getMediaActionStatus({
 		isConfigured: input.isConfigured,
 		isChecking:
-			input.statusBlocked === true || isQueryChecking(input.statusQuery),
+			input.statusBlocked === true ||
+			input.statusQuery.fetchStatus !== "idle" ||
+			input.statusQuery.isPlaceholderData,
 		isAdding: input.addMutation.isPending,
 		hasAddError: input.addMutation.isError,
 		hasStatusError: input.statusQuery.isError,
-		addSucceeded: input.addMutation.isSuccess,
 		mapping,
 		isInLibrary: input.statusQuery.data?.isInLibrary ?? null,
 		hasProviderId: input.hasProviderId,
-		canQuickAdd: input.providerTitle !== null && input.defaultForm !== null,
+		canQuickAdd:
+			input.addMutation.isIdle &&
+			input.providerTitle !== null &&
+			isArrAddReady(input.defaultForm) &&
+			input.statusQuery.data?.connectionRevision !== undefined,
 	});
 	const searchTerm =
 		mapping?.kind === "mapped"
@@ -185,11 +190,6 @@ export function useMediaAction<TForm>(
 					void input.statusQuery
 						.refetch({ throwOnError: false })
 						.catch(() => {});
-					return;
-				}
-				case "retry-add": {
-					input.addMutation.reset();
-					input.runQuickAdd();
 					return;
 				}
 				case "quick-add": {

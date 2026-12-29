@@ -4,13 +4,13 @@
 import { createError } from "@/shared/errors/error-utils";
 import { ErrorCode } from "@/shared/errors/error.types";
 import { readProviderErrorMessage } from "./provider-error";
-import type { ProviderCredentials } from "./types";
+import type { ProviderCredentials, ProviderWriteGuard } from "./types";
 
 const REQUEST_TIMEOUT_MS = 15_000;
 
 type ProviderRequestOptions = Omit<RequestInit, "body"> & {
 	json?: unknown;
-	beforeSend?: () => void;
+	beforeSend?: ProviderWriteGuard;
 };
 
 export class ProviderApiClient {
@@ -118,7 +118,7 @@ export class ProviderApiClient {
 			if (body !== undefined) requestOptions.body = body;
 
 			// Extension requests should not carry browser credentials to provider hosts.
-			beforeSend?.();
+			if (beforeSend) await beforeSend();
 			const response = await fetch(
 				this.buildUrl(credentials.url, endpoint),
 				requestOptions,
