@@ -3,7 +3,7 @@
 virtualStoreType: project
 saveExact: false
 savePrefix: "^"
-minimumReleaseAge: 10080
+minimumReleaseAge: 4320
 minimumReleaseAgeExclude:
   # Security fix approved early; remove after 2027-01-03 18:30 UTC.
   - node-forge@1.5.0

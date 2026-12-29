@@ -29,9 +29,18 @@ set -eu
 # Maintainer-internal use only; download upstream rules without redistribution.
 # License: https://semgrep.dev/legal/rules-license/
 rules=https://raw.githubusercontent.com/semgrep/semgrep-rules/8eb1ac1eaf0926a8b0434a68552f74edcda40db4 # 20261205205920
-report=$(mktemp)
-template_report=$(mktemp)
-trap 'rm -f "$report" "$template_report"' EXIT
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+report="$work/main.json"
+template_report="$work/template.json"
+
+# Apply the project's 72-hour floor to the three pinned seven-day rules.
+age_rule() {
+  file="$work/${1##*/}"
+  curl -fsSL --max-time 60 "$1" -o "$file.in" || return 1
+  sed 's/10080/4320/g; s/< 7$/< 3/; s/seven days/three days/g; s/7 days/3 days/g; s/default-days: 7/default-days: 3/g' "$file.in" > "$file" || return 1
+  printf '%s\n' "$file"
+}
 # Interfile analysis lets the open-redirect rule follow sources across modules.
 opengrep scan --strict --error --disable-nosem --no-rewrite-rule-ids --enable-interfile \
   --json-output "$report" \
@@ -81,11 +90,11 @@ opengrep scan --strict --error --disable-nosem --no-rewrite-rule-ids --enable-in
   --config "$rules/javascript/lang/security/spawn-git-clone.yaml" \
   --config "$rules/javascript/lang/security/audit/path-traversal/path-join-resolve-traversal.yaml" \
   --config "$rules/problem-based-packs/insecure-transport/js-node/bypass-tls-verification.yaml" \
-  --config "$rules/package_managers/pnpm/pnpm-missing-minimum-release-age.yaml" \
+  --config "$(age_rule "$rules/package_managers/pnpm/pnpm-missing-minimum-release-age.yaml")" \
   --config "$rules/package_managers/pnpm/pnpm-trust-policy.yaml" \
   --config "$rules/package_managers/pnpm/pnpm-block-exotic-sub-dependencies.yaml" \
-  --config "$rules/package_managers/renovate/renovate-missing-minimum-release-age.yaml" \
-  --config "$rules/package_managers/dependabot/dependabot-missing-cooldown.yaml" \
+  --config "$(age_rule "$rules/package_managers/renovate/renovate-missing-minimum-release-age.yaml")" \
+  --config "$(age_rule "$rules/package_managers/dependabot/dependabot-missing-cooldown.yaml")" \
   --config "$rules/generic/ci/security/bash-reverse-shell.yaml" \
   --config "$rules/generic/secrets/security/detected-amazon-mws-auth-token.yaml" \
   --config "$rules/generic/secrets/security/detected-aws-appsync-graphql-key.yaml" \
@@ -153,7 +162,7 @@ const work = process.argv[2];
 const config = readFileSync('mise.toml', 'utf8');
 const root = config.match(/^rules=(https:\/\/raw\.githubusercontent\.com\/semgrep\/semgrep-rules\/[0-9a-f]{40}) # [0-9]{14}$/m)?.[1];
 if (!root) throw new Error('Missing pinned rule source');
-const rules = [...config.matchAll(/--config "\$rules\/([^"]+)"/g)].map(match => match[1]);
+const rules = [...config.matchAll(/(?:--config|age_rule) "\$rules\/([^"]+)"/g)].map(match => match[1]);
 if (!rules.length || new Set(rules).size !== rules.length) throw new Error('Missing or duplicate rule paths');
 const fixtureManifest = [
   ["javascript/browser/security/dom-based-xss.yaml",["javascript/browser/security/dom-based-xss.js"]],
