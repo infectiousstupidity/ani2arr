@@ -43,13 +43,11 @@ cannot delete library items.
 
 ### Manual install
 
-Download the appropriate file from [GitHub Releases](https://github.com/infectiousstupidity/ani2arr/releases)
-and verify its SHA-256 checksum.
-
-- **Firefox:** Use the signed XPI when available, not the build ZIP. In
-  `about:addons`, open the gear menu and choose **Install Add-on From File…**.
-  The release workflow attaches the XPI after Mozilla approves the release.
-- **Chrome / Chromium:** Extract the Chrome MV3 ZIP. In `chrome://extensions`,
+- **Firefox:** Install from [Firefox Add-ons](https://addons.mozilla.org/en-US/firefox/addon/ani2arr/).
+  The GitHub Firefox ZIP is a build artifact, not an installer.
+- **Chrome / Chromium:** Download the Chrome MV3 ZIP from
+  [GitHub Releases](https://github.com/infectiousstupidity/ani2arr/releases),
+  verify its SHA-256 checksum and extract it. In `chrome://extensions`,
   enable **Developer mode**, choose **Load unpacked** and select the extracted folder.
 
 ## Setup

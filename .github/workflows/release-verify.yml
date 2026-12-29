@@ -22,75 +22,56 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     outputs:
-      version: ${{ steps.release.outputs.version }}
+      releases: ${{ steps.release.outputs.releases }}
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - id: release
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           TAG: ${{ inputs.tag }}
         run: |
-          endpoint=latest
-          if [[ -n "$TAG" ]]; then
-            [[ $TAG =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
-            endpoint="tags/$TAG"
-          fi
-          gh api "repos/$GH_REPO/releases/$endpoint" > release.json
           if [[ $GITHUB_EVENT_NAME == schedule ]]; then
-            # Don't poll forever or backfill pre-automation releases.
-            jq -e '(.published_at | fromdateiso8601) > now - 30*86400 and
-              any(.assets[]; .name == "SHA256SUMS.txt")' release.json || exit 0
+            gh api --paginate --slurp \
+              "repos/$GH_REPO/releases?per_page=100" > releases.json
+          else
+            endpoint=latest
+            if [[ -n "$TAG" ]]; then
+              [[ $TAG =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+              endpoint="tags/$TAG"
+            fi
+            gh api "repos/$GH_REPO/releases/$endpoint" > releases.json
           fi
-          tag=$(jq -er 'select(.draft == false) | .tag_name' release.json)
-          [[ $tag =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
-          echo "version=${tag#v}" >> "$GITHUB_OUTPUT"
+          node scripts/release-stores.mjs select
 
   firefox:
     needs: select
-    if: needs.select.outputs.version != ''
-    permissions:
-      contents: write
+    if: needs.select.outputs.releases != '[]'
+    strategy:
+      fail-fast: false
+      matrix:
+        release: ${{ fromJSON(needs.select.outputs.releases) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
-    env:
-      VERSION: ${{ needs.select.outputs.version }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - name: Check exact public AMO version
-        run: node scripts/release-stores.mjs firefox verify "$VERSION"
-      - name: Match signed contents and attach XPI and checksum once
         env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          xpi="ani2arr-$VERSION.xpi"
-          [[ -f "$xpi.sha256" ]] || exit 0
-          tag="v$VERSION"
-          gh release download "$tag" -p "ani2arr-$VERSION-firefox.zip"
-          unzip -q "ani2arr-$VERSION-firefox.zip" -d original
-          unzip -q "$xpi" -d signed
-          test -s signed/META-INF/mozilla.rsa
-          # Mozilla may reformat the manifest when signing.
-          for dir in original signed; do
-            jq -S . "$dir/manifest.json" > "$dir/normalized"
-            mv "$dir/normalized" "$dir/manifest.json"
-          done
-          diff -qr -x META-INF original signed
-          gh api "repos/$GITHUB_REPOSITORY/releases/tags/$tag" > release.json
-          for file in "$xpi" "$xpi.sha256"; do
-            digest=$(jq -r --arg f "$file" \
-              '.assets[] | select(.name == $f) | .digest' release.json)
-            if [[ -z "$digest" ]]; then
-              gh release upload "$tag" "$file"
-            else
-              test "$digest" = "sha256:$(sha256sum "$file" | cut -d' ' -f1)"
-            fi
-          done
+          VERSION: ${{ matrix.release.version }}
+          OVERDUE: ${{ matrix.release.overdue }}
+        run: node scripts/release-stores.mjs firefox verify "$VERSION"
 
   chrome:
     needs: select
-    if: needs.select.outputs.version != ''
+    if: needs.select.outputs.releases != '[]'
+    strategy:
+      fail-fast: false
+      matrix:
+        release: ${{ fromJSON(needs.select.outputs.releases) }}
     environment: chrome
     permissions:
       contents: read
@@ -118,5 +99,6 @@ jobs:
           CHROME_PUBLISHER_ID: ${{ vars.CHROME_PUBLISHER_ID }}
           CHROME_SERVICE_ACCOUNT_ACCESS_TOKEN: >-
             ${{ steps.auth.outputs.access_token }}
-          VERSION: ${{ needs.select.outputs.version }}
+          VERSION: ${{ matrix.release.version }}
+          OVERDUE: ${{ matrix.release.overdue }}
         run: node scripts/release-stores.mjs chrome verify "$VERSION"

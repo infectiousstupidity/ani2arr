@@ -4,7 +4,57 @@ import { test } from "node:test";
 import { releaseNotes } from "./release.mjs";
 import { planFirefox } from "./release-amo.mjs";
 import { firefoxVersion, screenshotHash } from "./release-listings.mjs";
-import { chromeStatus, submissionArgs } from "./release-stores.mjs";
+import {
+	chromeStatus,
+	submissionArgs,
+	verificationTargets,
+	verifyFirefox,
+} from "./release-stores.mjs";
+
+test("schedule follows overlapping releases across pages through the timeout window", () => {
+	const release = {
+		draft: false,
+		tag_name: "v2.2.0",
+		published_at: "2026-01-01T00:00:00Z",
+		assets: [{ name: "SHA256SUMS.txt" }],
+	};
+	const now = Date.parse("2026-01-31T00:00:00Z");
+	const pages = [
+		[{ ...release, tag_name: "v2.3.0", published_at: "2026-01-30T00:00:00Z" }],
+		[
+			release,
+			{ ...release, draft: true },
+			{ ...release, assets: [] },
+			{ ...release, published_at: "2025-12-31T00:00:00Z" },
+		],
+	];
+	assert.deepEqual(verificationTargets(pages, true, now), [
+		{ version: "2.3.0", overdue: false },
+		{ version: "2.2.0", overdue: true },
+	]);
+	assert.throws(() =>
+		verificationTargets({ ...release, tag_name: "bad" }, false),
+	);
+});
+
+test("Firefox verifies only public metadata and fails overdue 404s", async (t) => {
+	const amo = "https://addons.mozilla.org/api/v5/addons/addon/ani2arr/";
+	let response = Response.json({
+		version: "2.2.0",
+		file: { status: "public", url: "https://addons.mozilla.org/download" },
+	});
+	t.mock.method(globalThis, "fetch", async (url) => {
+		if (url === amo)
+			return Response.json({ guid: "infectiousstupidity@proton.me" });
+		assert.equal(url, `${amo}versions/2.2.0/`);
+		return response;
+	});
+	await verifyFirefox("2.2.0");
+	response = new Response(null, { status: 404 });
+	await verifyFirefox("2.2.0");
+	t.mock.property(process, "env", { OVERDUE: "true" });
+	await assert.rejects(verifyFirefox("2.2.0"), /timeout/);
+});
 
 const badge = 'alt="Release 2.2.0" src="/badge/Release-v2.2.0-gray"';
 const entry = "## v2.2.0 - New\n\nReleased: 2026-12-20\n";

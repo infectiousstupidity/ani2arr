@@ -127,13 +127,16 @@ is not published.**
 
 ### Check results and recover
 
-- **Verify publication** checks the latest automated release every six hours
-  for 30 days. Run it sooner or for an older tag with
-  `gh workflow run release-verify.yml --ref main -f tag=vX.Y.Z`. Inspect the
-  job summaries for pending reviews. It checks the live Chrome version and
-  adds Mozilla's matching signed XPI and separate `.xpi.sha256` to GitHub after
-  checking the AMO digest, manifest and contents against the Firefox ZIP.
-  Leave GitHub releases mutable if using this late attachment.
+- **Verify publication** checks each stable release with `SHA256SUMS.txt`
+  every six hours for 30 days, independently per store. It reads AMO metadata
+  for the exact public version (install from AMO only) and checks Chrome's
+  published versions. A newer Chrome version cannot prove an older one went
+  live. Checks are stateless and repeat even after success.
+- Inspect Actions summaries. An AMO 404 can mean pending or rejected. Pending
+  checks fail during a final 24-hour window after day 30. Enable GitHub Actions
+  failure notifications; check dashboards if scheduled runs were missed.
+  Recheck any release without resubmitting with
+  `gh workflow run release-verify.yml --ref main -f tag=vX.Y.Z`.
 - If a submission fails, check the store dashboard first. Don't cancel or
   repeat a pending review. If no submission was accepted, fix the cause and
   use `gh run rerun RUN_ID --failed` on the original tag run within 30 days.

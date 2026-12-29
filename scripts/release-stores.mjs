@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { createHash } from "node:crypto";
-import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
+import { appendFileSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 const amo = "https://addons.mozilla.org/api/v5/addons/addon/ani2arr/";
@@ -40,6 +39,33 @@ export function chromeStatus(item, version) {
 	};
 }
 
+export function verificationTargets(data, scheduled, now = Date.now()) {
+	const targets = [];
+	for (const release of scheduled ? data.flat() : [data]) {
+		const age = (now - Date.parse(release.published_at)) / 86_400_000;
+		if (
+			scheduled &&
+			(release.draft ||
+				release.prerelease ||
+				age >= 31 ||
+				!/^v\d+\.\d+\.\d+$/.test(release.tag_name) ||
+				!release.assets.some((asset) => asset.name === "SHA256SUMS.txt"))
+		)
+			continue;
+		assert.equal(release.draft, false);
+		assert.ok(Number.isFinite(age));
+		assert.match(release.tag_name, /^v\d+\.\d+\.\d+$/);
+		targets.push({ version: release.tag_name.slice(1), overdue: age >= 30 });
+	}
+	return targets;
+}
+
+function pending(store, version) {
+	const message = `${store} ${version} is not public yet. Check the store dashboard.`;
+	report(message);
+	assert.notEqual(process.env.OVERDUE, "true", `30-day timeout: ${message}`);
+}
+
 async function checkChrome(version, verify) {
 	const publisher = process.env.CHROME_PUBLISHER_ID;
 	const token = process.env.CHROME_SERVICE_ACCOUNT_ACCESS_TOKEN;
@@ -53,12 +79,18 @@ async function checkChrome(version, verify) {
 		`Chrome: public ${status.versions.join(", ")}; submission ${status.submission ?? "none"}.`,
 	);
 	if (verify) {
-		if (status.published) return;
+		if (status.published) return report(`Chrome ${version} is public.`);
+		if (
+			status.versions.some(
+				(live) => live.localeCompare(version, "en", { numeric: true }) > 0,
+			)
+		)
+			return report(`Chrome ${version} superseded; publication unconfirmed.`);
 		assert.ok(
 			status.submission === "PENDING_REVIEW",
 			`Chrome ${version} is not published. Check the dashboard.`,
 		);
-		return report(`Chrome ${version} is not live yet.`);
+		return pending("Chrome", version);
 	}
 	assert.ok(
 		!status.uploading &&
@@ -72,35 +104,22 @@ async function checkChrome(version, verify) {
 	return status.versions;
 }
 
-async function verifyFirefox(version) {
+export async function verifyFirefox(version) {
+	const metadata = await get(amo);
+	const addon = await metadata.json();
+	assert.equal(addon.guid, firefoxId);
 	const response = await fetch(`${amo}versions/${version}/`, {
+		redirect: "error",
 		signal: AbortSignal.timeout(30_000),
 	});
-	if (response.status === 404)
-		return report(
-			`Firefox ${version} is not public yet. Check AMO for pending review or rejection.`,
-		);
+	if (response.status === 404) return pending("Firefox", version);
 	assert.ok(response.ok, `AMO HTTP ${response.status}`);
 	const entry = await response.json();
 	assert.equal(entry.version, version);
 	const { file } = entry;
 	assert.equal(file.status, "public");
 	assert.equal(new URL(file.url).origin, "https://addons.mozilla.org");
-	const download = await get(file.url);
-	const bytes = Buffer.from(await download.arrayBuffer());
-	const hash = createHash("sha256").update(bytes).digest("hex");
-	assert.equal(file.hash, `sha256:${hash}`);
-	const path = `ani2arr-${version}.xpi`;
-	writeFileSync(path, bytes);
-	const manifest = JSON.parse(
-		execFileSync("unzip", ["-p", path, "manifest.json"], { encoding: "utf8" }),
-	);
-	assert.equal(manifest.version, version);
-	assert.equal(manifest.browser_specific_settings.gecko.id, firefoxId);
-	writeFileSync(`${path}.sha256`, `${hash}  ${path}\n`);
-	report(
-		`Firefox ${version} is public. Verified Mozilla's XPI digest and manifest.`,
-	);
+	report(`Firefox ${version} is public on AMO.`);
 }
 
 export function submissionArgs(browser, mode, version, env) {
@@ -138,7 +157,16 @@ export function submissionArgs(browser, mode, version, env) {
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
 	const [browser, mode, target] = process.argv.slice(2);
-	if (mode === "verify") {
+	if (browser === "select") {
+		const releases = verificationTargets(
+			JSON.parse(readFileSync("releases.json", "utf8")),
+			process.env.GITHUB_EVENT_NAME === "schedule",
+		);
+		appendFileSync(
+			process.env.GITHUB_OUTPUT,
+			`releases=${JSON.stringify(releases)}\n`,
+		);
+	} else if (mode === "verify") {
 		assert.match(target, /^\d+\.\d+\.\d+$/);
 		if (browser === "firefox") await verifyFirefox(target);
 		else if (browser === "chrome") await checkChrome(target, true);
@@ -149,7 +177,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
 		let published;
 		let listing;
 		if (browser === "firefox") {
-			// Scheduled XPI verification runs without npm dependencies.
+			// Scheduled publication verification runs without npm dependencies.
 			const { planFirefox } = await import("./release-amo.mjs");
 			const desired = JSON.parse(
 				readFileSync(".output/release/store/firefox-listing.json", "utf8"),

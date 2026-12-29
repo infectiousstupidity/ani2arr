@@ -1,6 +1,6 @@
 # Commit Instructions
 
-Use Foundation's [Scoped Commits standard](https://github.com/infectiousstupidity-labs/foundation/blob/b22ece06990250434444b860bb4947495c9addbf/src/content/docs/standards/scoped-commits.md).
+Use Foundation's [Scoped Commits standard](https://github.com/infectiousstupidity-labs/foundation/blob/e743d9d8294443c714f0e55c41a55bb99da03682/src/content/docs/standards/scoped-commits.md).
 
 ```text
 <scope>: <description>
