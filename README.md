@@ -193,7 +193,7 @@ If mise is inactive, prefix the following commands with `mise exec --`.
 
 See the [commit instructions](.github/commit-instructions.md) and
 [release guide](docs/dev/git-release-workflow.md). Direct dependencies use
-caret ranges. The lockfile records reviewed versions, subject to a seven-day
+caret ranges. The lockfile records reviewed versions, subject to a 72-hour
 minimum release age.
 
 ## License

@@ -49,7 +49,7 @@ with `mise exec --`. Install prek using the command in
 
 Direct npm dependencies use caret ranges (an ani2arr-specific exception to
 Foundation's exact application dependency policy). Keep the resolved lockfile,
-security overrides, seven-day release age and review-required updates. Do not
+security overrides, 72-hour release age and review-required updates. Do not
 pin direct dependency declarations or remove qualified security checks.
 
 ## Code Rules
