@@ -50,10 +50,15 @@ export class ProviderApiClient {
 		credentials: ProviderCredentials,
 		options: ProviderRequestOptions = {},
 	): Promise<unknown> {
+		// A successful write with an unreadable reply may already be in the library.
+		const code =
+			options.json === undefined
+				? ErrorCode.API_ERROR
+				: ErrorCode.UNKNOWN_ERROR;
 		return this.request(endpoint, credentials, options, async (response) => {
 			if (response.status === 204) {
 				throw createError(
-					ErrorCode.API_ERROR,
+					code,
 					`${this.providerName} returned no content for ${endpoint}.`,
 					`${this.providerName} returned an empty API response.`,
 				);
@@ -63,7 +68,7 @@ export class ProviderApiClient {
 				return await response.json();
 			} catch {
 				throw createError(
-					ErrorCode.API_ERROR,
+					code,
 					`${this.providerName} returned invalid JSON for ${endpoint}.`,
 					`${this.providerName} returned an invalid API response.`,
 				);
@@ -130,7 +135,9 @@ export class ProviderApiClient {
 					apiKey: credentials.apiKey,
 				});
 				throw createError(
-					ErrorCode.API_ERROR,
+					json !== undefined && response.status >= 500
+						? ErrorCode.UNKNOWN_ERROR
+						: ErrorCode.API_ERROR,
 					`${this.providerName} API returned ${response.status} ${response.statusText}.`,
 					providerMessage
 						? `${this.providerName} rejected the request: ${providerMessage}`

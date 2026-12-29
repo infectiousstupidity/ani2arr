@@ -39,21 +39,20 @@ describe("sonarr setup values", () => {
 		type DirtyInput = Parameters<typeof isSonarrSetupDraftDirty>[0];
 		const isDirty = (
 			values: DirtyInput["values"],
-			monitoringAction: DirtyInput["monitoringAction"] = defaults.monitoringAction,
+			monitoringAction: DirtyInput["monitoringAction"] = "noChange",
 		) =>
 			isSonarrSetupDraftDirty({
-				baselineValues: defaults.form,
+				baselineValues: defaults,
 				values,
-				baselineMonitoringAction: defaults.monitoringAction,
 				monitoringAction,
 			});
 		const changed = {
-			...defaults.form,
+			...defaults,
 			qualityProfileId: parseProviderQualityProfileId(66),
 		};
 		const reverted = {
 			...changed,
-			qualityProfileId: defaults.form.qualityProfileId,
+			qualityProfileId: defaults.qualityProfileId,
 		};
 
 		expect(isDirty(changed)).toBe(true);
@@ -117,7 +116,6 @@ describe("sonarr setup values", () => {
 				tags: [parseProviderTagId(44)],
 				freeformTags: [],
 			},
-			initialMonitoringAction: "noChange",
 		});
 		expect(target?.initialFormValues.addOptions).toBeUndefined();
 	});

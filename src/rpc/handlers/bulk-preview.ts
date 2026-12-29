@@ -212,10 +212,8 @@ export async function getBulkDestination(
 		client.getQualityProfiles(credentials),
 		client.getTags(credentials),
 	]);
-	const root = roots.find(
-		(folder) => folder.path === defaults.rootFolderPath?.trim(),
-	);
-	if (!root?.path || root.accessible === false)
+	const root = roots.find((folder) => folder.path === defaults.rootFolderPath);
+	if (!root?.path.trim() || root.accessible === false)
 		throw new InvalidDefaults("Choose an accessible root folder in settings.");
 	const profile = profiles.find(
 		(item) => item.id === defaults.qualityProfileId,

@@ -7,14 +7,11 @@ import {
 	getSetupError,
 	hasAddChoices,
 	isSetupBlocked,
-	type ProviderSetupFooterState,
+	type ProviderSetupForm,
 	type ProviderSetupProps,
 } from "../setup/provider-setup";
 import type { ProviderFormResources } from "@/providers/types";
-import {
-	normalizeSonarrFormState,
-	type SonarrFormState,
-} from "@/providers/sonarr/form-state";
+import type { SonarrFormState } from "@/providers/sonarr/form-state";
 import type { SonarrEditMonitoringAction } from "@/providers/sonarr/schemas";
 import { useAddSeries, useUpdateSeries } from "@/queries/sonarr";
 import {
@@ -36,13 +33,7 @@ type SonarrDraftState = {
 	baselinePath: string;
 	baselineValues: SonarrFormState;
 	values: SonarrFormState;
-	baselineMonitoringAction: SonarrEditMonitoringAction;
 	monitoringAction: SonarrEditMonitoringAction;
-};
-
-type SonarrSetupFormResult = {
-	content: React.JSX.Element;
-	footerState: ProviderSetupFooterState;
 };
 
 type SonarrSetupFieldsInput = {
@@ -65,10 +56,6 @@ function getHeaderDescription(mode: "add" | "edit"): string {
 	return mode === "edit"
 		? "Update the folder and whole-series settings, then optionally apply a one-time episode monitoring action."
 		: "Choose the root folder and monitoring settings for this series.";
-}
-
-function getInitialValues(target: SonarrSetupTarget | null): SonarrFormState {
-	return normalizeSonarrFormState(target?.initialFormValues);
 }
 
 function getPathPreview(
@@ -148,7 +135,7 @@ function renderSonarrSetupFields(
 
 export function useSonarrSetupForm(
 	props: ProviderSetupProps & { target: SonarrSetupTarget | null },
-): SonarrSetupFormResult {
+): ProviderSetupForm {
 	const {
 		formId,
 		connectionRevision,
@@ -167,15 +154,15 @@ export function useSonarrSetupForm(
 	const targetKey = target
 		? `${connectionRevision}:${target.key}:${target.tvdbId}`
 		: null;
-	const initialValues = getInitialValues(target);
-	const initialMonitoringAction = target?.initialMonitoringAction ?? "noChange";
+	const initialValues: SonarrFormState = target?.initialFormValues ?? {
+		freeformTags: [],
+	};
 	const initialDraft = {
 		targetKey,
 		baselinePath: target?.mode === "edit" ? target.series.path : "",
 		baselineValues: initialValues,
 		values: initialValues,
-		baselineMonitoringAction: initialMonitoringAction,
-		monitoringAction: initialMonitoringAction,
+		monitoringAction: "noChange",
 	} satisfies SonarrDraftState;
 	const [draftState, setDraftState] = useState<SonarrDraftState | null>(null);
 	const activeDraft =
@@ -185,7 +172,6 @@ export function useSonarrSetupForm(
 	const isDirty = isSonarrSetupDraftDirty({
 		baselineValues: activeDraft.baselineValues,
 		values: currentDraft,
-		baselineMonitoringAction: activeDraft.baselineMonitoringAction,
 		monitoringAction,
 	});
 	const mode = target?.mode ?? "add";
@@ -199,13 +185,12 @@ export function useSonarrSetupForm(
 	const mutation = mode === "edit" ? updateSeries : addSeries;
 
 	const footerState = {
+		formId,
 		canSubmit,
-		isBusy: isSubmitting,
-		isDirty,
 		isSubmitting,
 		submitLabel: mode === "edit" ? "Save changes" : "Add series",
-		actionError: getSetupError(mutation.error),
-	} satisfies ProviderSetupFooterState;
+		actionError: getSetupError(mutation, connectionRevision, target?.tvdbId),
+	};
 
 	const onFieldChange = <K extends keyof SonarrFormState>(
 		field: K,
@@ -293,7 +278,7 @@ export function useSonarrSetupForm(
 	);
 
 	if (!pathPreview) {
-		return { content: panel, footerState };
+		return { content: panel, isDirty, footerState };
 	}
 
 	return {
@@ -306,6 +291,7 @@ export function useSonarrSetupForm(
 				{panel}
 			</form>
 		),
+		isDirty,
 		footerState,
 	};
 }

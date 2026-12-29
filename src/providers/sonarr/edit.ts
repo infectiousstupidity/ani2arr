@@ -35,14 +35,6 @@ export async function updateSonarrSeries(
 	const { tvdbId, credentials, form, baseline, beforeSend } = input;
 	const { client } = deps;
 
-	if (!Number.isFinite(tvdbId)) {
-		throw createError(
-			ErrorCode.VALIDATION_ERROR,
-			"Missing or invalid TVDB ID for update.",
-			"Unable to update this series because its TVDB ID is unknown.",
-		);
-	}
-
 	if (!Number.isSafeInteger(baseline.id) || baseline.id <= 0) editConflict();
 	const baseSeries = await client.getSeriesById(baseline.id, credentials);
 

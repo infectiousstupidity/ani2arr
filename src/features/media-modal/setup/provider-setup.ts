@@ -4,6 +4,7 @@ import { normalizePathForCompare } from "@/providers/provider-media-paths";
 import type { RadarrFormState } from "@/providers/radarr/form-state";
 import type { SonarrFormState } from "@/providers/sonarr/form-state";
 import type { ProviderFormResources } from "@/providers/types";
+import type { AddSonarrInput, AddRadarrInput } from "@/rpc/types";
 import { ErrorCode } from "@/shared/errors/error.types";
 import { normalizeError } from "@/shared/errors/error-utils";
 
@@ -22,13 +23,16 @@ export type ProviderSetupProps = {
 	onClose: () => void;
 };
 
-export type ProviderSetupFooterState = {
-	canSubmit: boolean;
-	isBusy: boolean;
+export type ProviderSetupForm = {
+	content: React.JSX.Element;
 	isDirty: boolean;
-	isSubmitting: boolean;
-	submitLabel: string;
-	actionError: string | null;
+	footerState: {
+		formId: string;
+		canSubmit: boolean;
+		isSubmitting: boolean;
+		submitLabel: string;
+		actionError: string | null;
+	};
 };
 
 export function isSetupBlocked(props: ProviderSetupProps): boolean {
@@ -58,8 +62,23 @@ export function hasAddChoices(
 	);
 }
 
-export function getSetupError(error: unknown): string | null {
-	if (!error) return null;
+export function getSetupError(
+	{
+		error,
+		variables,
+	}: { error: unknown; variables: AddSonarrInput | AddRadarrInput | undefined },
+	connectionRevision: string | undefined,
+	providerId: number | undefined,
+): string | null {
+	if (
+		!error ||
+		!variables ||
+		variables.connectionRevision !== connectionRevision
+	)
+		return null;
+	const previousId =
+		"tvdbId" in variables ? variables.tvdbId : variables.tmdbId;
+	if (previousId !== providerId) return null;
 	const { code, details, userMessage } = normalizeError(error);
 	if (
 		details?.partialSuccess !== true &&

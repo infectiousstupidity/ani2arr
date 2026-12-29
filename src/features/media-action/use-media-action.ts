@@ -1,6 +1,7 @@
 /** Shared media-action hook for provider-neutral action state, URLs, and commands. */
 // src/features/media-action/use-media-action.ts
 
+import type { MutationStatus } from "@tanstack/react-query";
 import type { AniListMediaHint } from "@/anilist/types";
 import type { SourceIdentity } from "@/mapping/source-identity";
 import type { MappingResult } from "@/mapping/types";
@@ -52,16 +53,10 @@ interface MediaActionStatusQuery {
 	refetch(options: { throwOnError: false }): Promise<unknown>;
 }
 
-interface MediaActionMutationState {
-	isIdle: boolean;
-	isPending: boolean;
-	isError: boolean;
-}
-
 type UseMediaActionInput<TForm> = MediaActionInputBase<TForm> & {
 	provider: Provider;
 	statusQuery: MediaActionStatusQuery;
-	addMutation: MediaActionMutationState;
+	addStatus: MutationStatus;
 	hasProviderId: boolean;
 	providerRouteSlug: string | null;
 	runQuickAdd(): void;
@@ -111,20 +106,19 @@ export function useMediaAction<TForm extends ArrDefaults>(
 	input: UseMediaActionInput<TForm>,
 ): MediaAction {
 	const mapping = input.statusQuery.data?.mapping;
+	const waitingForTarget =
+		input.statusBlocked === true || input.statusQuery.isPlaceholderData;
 	const status = getMediaActionStatus({
 		isConfigured: input.isConfigured,
-		isChecking:
-			input.statusBlocked === true ||
-			input.statusQuery.fetchStatus !== "idle" ||
-			input.statusQuery.isPlaceholderData,
-		isAdding: input.addMutation.isPending,
-		hasAddError: input.addMutation.isError,
+		isChecking: waitingForTarget || input.statusQuery.fetchStatus !== "idle",
+		isAdding: input.addStatus === "pending",
+		hasAddError: input.addStatus === "error",
 		hasStatusError: input.statusQuery.isError,
 		mapping,
 		isInLibrary: input.statusQuery.data?.isInLibrary ?? null,
 		hasProviderId: input.hasProviderId,
 		canQuickAdd:
-			input.addMutation.isIdle &&
+			input.addStatus === "idle" &&
 			input.providerTitle !== null &&
 			isArrAddReady(input.defaultForm) &&
 			input.statusQuery.data?.connectionRevision !== undefined,
@@ -134,11 +128,10 @@ export function useMediaAction<TForm extends ArrDefaults>(
 			? (mapping.matchedTitle ?? input.displayTitle)
 			: input.displayTitle;
 	const providerOpenTarget =
-		status.state === "unconfigured"
+		!input.isConfigured || waitingForTarget
 			? null
 			: getProviderOpenTarget({
-					isInLibrary:
-						status.state === "in-library" && input.providerRouteSlug !== null,
+					isInLibrary: input.statusQuery.data?.isInLibrary === true,
 					providerRouteSlug: input.providerRouteSlug,
 					searchTerm,
 				});

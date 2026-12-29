@@ -13,6 +13,7 @@ import {
 	type TtlCache,
 } from "@/shared/cache/ttl-cache";
 import { logError, normalizeError } from "@/shared/errors/error-utils";
+import { logger } from "@/shared/utils/logger";
 import type { TmdbId } from "../schemas";
 import type { ProviderCredentials } from "../types";
 import type { RadarrClient } from "./client";
@@ -335,19 +336,9 @@ export class RadarrLibrary {
 		return this.mutateSnapshots(credentials, snapshot.tmdbId, snapshot);
 	}
 
-	public removeMovieSnapshot(
-		tmdbId: TmdbId,
-		credentials: ProviderCredentials,
-	): Promise<boolean> {
-		return this.mutateSnapshots(credentials, tmdbId, null);
-	}
-
-	public captureCacheGuard(): (credentials?: ProviderCredentials) => boolean {
+	public captureCacheGuard(): (credentials: ProviderCredentials) => boolean {
 		const generation = this.cacheGeneration;
-		return (credentials) =>
-			credentials === undefined
-				? generation === this.cacheGeneration
-				: this.isCurrent(generation, credentials);
+		return (credentials) => this.isCurrent(generation, credentials);
 	}
 
 	public async clearMovieSnapshotCache(
@@ -430,12 +421,15 @@ export class RadarrLibrary {
 			// title cannot extend the lifetime of the entire library.
 			this.memoryCache.set(scope, { ...cached, value: next });
 			const now = Date.now();
-			await this.cache.write(cacheKey, next, {
-				staleMs: Math.max(0, cached.staleAt - now),
-				hardMs: Math.max(0, cached.expiresAt - now),
-				...(cached.meta ? { meta: cached.meta } : {}),
-			});
-			if (!this.isCurrent(generation, credentials)) return false;
+			try {
+				await this.cache.write(cacheKey, next, {
+					staleMs: Math.max(0, cached.staleAt - now),
+					hardMs: Math.max(0, cached.expiresAt - now),
+					...(cached.meta ? { meta: cached.meta } : {}),
+				});
+			} catch {
+				logger.warn("Could not persist the Radarr library correction.");
+			}
 			return true;
 		});
 		return changed && this.isCurrent(generation, credentials);

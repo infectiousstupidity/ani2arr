@@ -21,7 +21,6 @@ import type {
 	ProviderCredentials,
 	ProviderRootFolder,
 } from "@/providers/types";
-import type { TvdbId } from "@/providers/schemas";
 import type { SonarrSeriesSnapshot } from "@/providers/sonarr/types";
 import { bumpProviderLibraryRevision } from "@/rpc/revision-signals";
 import type {
@@ -32,12 +31,8 @@ import type {
 	StatusInput,
 	UpdateSonarrInput,
 } from "@/rpc/types";
-import { ErrorCode } from "@/shared/errors/error.types";
-import {
-	createError,
-	logError,
-	normalizeError,
-} from "@/shared/errors/error-utils";
+import { normalizeError } from "@/shared/errors/error-utils";
+import { logger } from "@/shared/utils/logger";
 import {
 	connectionRevision,
 	maintainArrMutationCache,
@@ -197,33 +192,15 @@ export const sonarrHandlers = {
 
 		const [results, library] = await Promise.all([
 			sonarrClient.lookupSeries(input.term, credentials),
-			sonarrLibrary.getSeriesSnapshots(credentials).catch((error: unknown) => {
-				const { code } = normalizeError(error);
-				const message =
-					"Library membership unavailable during manual mapping search.";
-				logError(
-					createError(
-						Object.values(ErrorCode).includes(code)
-							? code
-							: ErrorCode.UNKNOWN_ERROR,
-						message,
-						message,
-					),
-					"sonarr lookup",
+			sonarrLibrary.getSeriesSnapshots(credentials).catch(() => {
+				logger.error(
+					"Sonarr library unavailable during manual mapping search.",
 				);
 				return null;
 			}),
 		]);
 
-		const linkedAniListIdsByTvdbId: Record<number, number[]> = {};
-		const uniqueTvdbIds = new Set<TvdbId>();
-		for (const series of results) {
-			const tvdbId = parseTvdbIdOrNull(series?.tvdbId);
-			if (tvdbId !== null) {
-				uniqueTvdbIds.add(tvdbId);
-			}
-		}
-
+		const uniqueTvdbIds = new Set(results.map((item) => item.tvdbId));
 		const matches = library?.filter((item) => uniqueTvdbIds.has(item.tvdbId));
 		const libraryTvdbIds = matches?.map((item) => item.tvdbId) ?? null;
 		const statsMap: Record<
@@ -241,16 +218,13 @@ export const sonarrHandlers = {
 				"sonarr",
 				uniqueTvdbIds,
 			);
-		for (const [tvdbId, linked] of linkedAniListIds) {
-			linkedAniListIdsByTvdbId[tvdbId] = linked;
-		}
 
 		return {
 			results,
 			libraryTvdbIds,
 			...(Object.keys(statsMap).length > 0 ? { statsMap } : {}),
-			...(Object.keys(linkedAniListIdsByTvdbId).length > 0
-				? { linkedAniListIdsByTvdbId }
+			...(linkedAniListIds.size > 0
+				? { linkedAniListIdsByTvdbId: Object.fromEntries(linkedAniListIds) }
 				: {}),
 		};
 	},

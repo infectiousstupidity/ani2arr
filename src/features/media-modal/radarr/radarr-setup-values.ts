@@ -68,12 +68,6 @@ function hasFullRadarrEditItem(
 	return status?.isInLibrary === true && isFullRadarrMovie(status.movie);
 }
 
-function getRadarrAddDefaults(
-	defaults: Partial<RadarrFormState> | null | undefined,
-): RadarrFormState {
-	return normalizeRadarrDefaults(defaults);
-}
-
 export function getRadarrEditDefaults(movie: RadarrMovie): RadarrFormState {
 	return normalizeRadarrFormState({
 		qualityProfileId: movie.qualityProfileId,
@@ -135,13 +129,13 @@ export function getRadarrSetupTarget({
 	const tmdbId = parseTmdbIdOrNull(status.mapping.providerId);
 	if (tmdbId === null) return null;
 
-	const lookupFolderName = readProviderFolderName(status.movie) || undefined;
+	const lookupFolderName = readProviderFolderName(status.movie);
 
 	return {
 		mode: "add",
 		key: `radarr:add:${identityKey}:${tmdbId}`,
 		tmdbId,
-		initialFormValues: getRadarrAddDefaults(storedDefaults),
+		initialFormValues: normalizeRadarrDefaults(storedDefaults),
 		...(lookupFolderName === undefined
 			? {}
 			: { providerFolderName: lookupFolderName }),

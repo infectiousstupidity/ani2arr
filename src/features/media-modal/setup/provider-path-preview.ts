@@ -16,19 +16,12 @@ type EditPreviewSource = {
 	rootFolderPath?: string | null;
 };
 
-function trimToNull(value?: string | null): string | null {
-	if (typeof value !== "string") return null;
-
-	const trimmed = value.trim();
-	return trimmed.length > 0 ? trimmed : null;
-}
-
 export function buildAddPathPreview(input: {
 	selectedRootFolderPath?: string | null | undefined;
 	providerFolderName?: string | null | undefined;
 }): ProviderRootFolderPathPreview {
-	const folderName = trimToNull(input.providerFolderName);
-	const selectedRootFolderPath = trimToNull(input.selectedRootFolderPath);
+	const folderName = input.providerFolderName?.trim() || null;
+	const selectedRootFolderPath = nonBlankPath(input.selectedRootFolderPath);
 	const selectedPreviewPath =
 		selectedRootFolderPath && folderName
 			? joinRootAndFolder(selectedRootFolderPath, folderName)

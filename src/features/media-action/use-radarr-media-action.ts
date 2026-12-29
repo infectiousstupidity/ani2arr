@@ -30,7 +30,11 @@ export function useRadarrMediaAction(
 		...input,
 		provider: "radarr",
 		statusQuery: movieStatus,
-		addMutation: addMovie,
+		addStatus:
+			addMovie.variables?.tmdbId === tmdbId &&
+			addMovie.variables.connectionRevision === connectionRevision
+				? addMovie.status
+				: "idle",
 		hasProviderId: tmdbId !== null,
 		providerRouteSlug: getProviderRouteSlug(
 			"radarr",

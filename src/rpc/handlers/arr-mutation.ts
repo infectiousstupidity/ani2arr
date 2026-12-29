@@ -11,11 +11,8 @@ import { getUniqueAniListIdForSource } from "@/mapping/upstream.store";
 import type { Provider, ProviderCredentials } from "@/providers/types";
 import { bumpProviderLibraryRevision } from "@/rpc/revision-signals";
 import { ErrorCode } from "@/shared/errors/error.types";
-import {
-	createError,
-	logError,
-	normalizeError,
-} from "@/shared/errors/error-utils";
+import { createError } from "@/shared/errors/error-utils";
+import { logger } from "@/shared/utils/logger";
 
 // Like bulk review, bind a choice to its destination across worker restarts.
 export async function connectionRevision(credentials: ProviderCredentials) {
@@ -66,19 +63,8 @@ export async function maintainArrMutationCache(
 ): Promise<void> {
 	try {
 		if (await upsert()) await bumpProviderLibraryRevision(provider);
-	} catch (error) {
-		const normalized = normalizeError(error);
-		// Storage errors can contain credentials in their messages or details.
-		logError(
-			createError(
-				Object.values(ErrorCode).includes(normalized.code)
-					? normalized.code
-					: ErrorCode.UNKNOWN_ERROR,
-				"Local library cache maintenance failed after a successful mutation.",
-				"Local library cache maintenance failed.",
-			),
-			`Arr mutation:${provider}`,
-		);
+	} catch {
+		logger.error("Library cache update failed after saving to " + provider);
 	} finally {
 		scheduleLibraryRefresh(provider);
 	}

@@ -14,18 +14,10 @@ import type { SonarrSeries } from "@/providers/sonarr/types";
 import type { GetSeriesStatusOutput } from "@/rpc/types";
 import { areArraysEqual } from "../helpers";
 
-const SONARR_EDIT_MONITORING_ACTION_DEFAULT = "noChange" as const;
-
-export type SonarrEditDefaults = {
-	form: SonarrFormState;
-	monitoringAction: SonarrEditMonitoringAction;
-};
-
 export type SonarrSetupTarget = {
 	key: string;
 	tvdbId: TvdbId;
 	initialFormValues: SonarrFormState;
-	initialMonitoringAction: SonarrEditMonitoringAction;
 } & (
 	| {
 			mode: "add";
@@ -79,40 +71,28 @@ function hasFullSonarrEditItem(
 	return status?.isInLibrary === true && isFullSonarrSeries(status.series);
 }
 
-function getSonarrAddDefaults(
-	defaults: Partial<SonarrFormState> | null | undefined,
-): SonarrFormState {
-	return normalizeSonarrDefaults(defaults);
-}
-
-export function getSonarrEditDefaults(
-	series: SonarrSeries,
-): SonarrEditDefaults {
-	return {
-		form: normalizeSonarrFormState({
-			qualityProfileId: series.qualityProfileId,
-			rootFolderPath: series.rootFolderPath,
-			monitored: series.monitored,
-			seriesType: series.seriesType,
-			seasonFolder: series.seasonFolder,
-			monitorNewItems: series.monitorNewItems,
-			tags: series.tags,
-			freeformTags: [],
-		}),
-		monitoringAction: SONARR_EDIT_MONITORING_ACTION_DEFAULT,
-	};
+export function getSonarrEditDefaults(series: SonarrSeries): SonarrFormState {
+	return normalizeSonarrFormState({
+		qualityProfileId: series.qualityProfileId,
+		rootFolderPath: series.rootFolderPath,
+		monitored: series.monitored,
+		seriesType: series.seriesType,
+		seasonFolder: series.seasonFolder,
+		monitorNewItems: series.monitorNewItems,
+		tags: series.tags,
+		freeformTags: [],
+	});
 }
 
 export function isSonarrSetupDraftDirty(input: {
 	baselineValues: SonarrFormState;
 	values: SonarrFormState;
-	baselineMonitoringAction: SonarrEditMonitoringAction;
 	monitoringAction: SonarrEditMonitoringAction;
 }): boolean {
 	const { baselineValues, values } = input;
 
 	return (
-		input.monitoringAction !== input.baselineMonitoringAction ||
+		input.monitoringAction !== "noChange" ||
 		values.qualityProfileId !== baselineValues.qualityProfileId ||
 		values.rootFolderPath !== baselineValues.rootFolderPath ||
 		values.monitored !== baselineValues.monitored ||
@@ -143,15 +123,13 @@ export function getSonarrSetupTarget({
 }: CreateSonarrSetupTargetInput): SonarrSetupTarget | null {
 	if (hasFullSonarrEditItem(status)) {
 		const series = status.series;
-		const defaults = getSonarrEditDefaults(series);
 
 		return {
 			mode: "edit",
 			key: `sonarr:edit:${identityKey}:${series.id}`,
 			tvdbId: series.tvdbId,
 			series,
-			initialFormValues: defaults.form,
-			initialMonitoringAction: defaults.monitoringAction,
+			initialFormValues: getSonarrEditDefaults(series),
 		};
 	}
 
@@ -162,14 +140,13 @@ export function getSonarrSetupTarget({
 	const tvdbId = parseTvdbIdOrNull(status.mapping.providerId);
 	if (tvdbId === null) return null;
 
-	const lookupFolderName = readProviderFolderName(status.series) || undefined;
+	const lookupFolderName = readProviderFolderName(status.series);
 
 	return {
 		mode: "add",
 		key: `sonarr:add:${identityKey}:${tvdbId}`,
 		tvdbId,
-		initialFormValues: getSonarrAddDefaults(storedDefaults),
-		initialMonitoringAction: SONARR_EDIT_MONITORING_ACTION_DEFAULT,
+		initialFormValues: normalizeSonarrDefaults(storedDefaults),
 		...(lookupFolderName === undefined
 			? {}
 			: { providerFolderName: lookupFolderName }),

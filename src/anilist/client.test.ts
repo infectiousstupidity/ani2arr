@@ -43,15 +43,16 @@ describe("AniList client", () => {
 		});
 	});
 
-	it("maps rate-limit responses with retry delay", async () => {
+	it("respects Retry-After on GraphQL rate limits returned with HTTP 200", async () => {
 		vi.stubGlobal(
 			"fetch",
 			vi.fn(async () =>
-				response(null, {
-					ok: false,
-					status: 429,
-					headers: new Headers({ "Retry-After": "2" }),
-				}),
+				response(
+					{ errors: [{ status: 429, message: "Rate limited" }] },
+					{
+						headers: new Headers({ "Retry-After": "2" }),
+					},
+				),
 			),
 		);
 

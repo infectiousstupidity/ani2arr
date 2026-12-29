@@ -33,14 +33,6 @@ export async function updateRadarrMovie(
 	const { tmdbId, credentials, form, baseline, beforeSend } = input;
 	const { client } = deps;
 
-	if (!Number.isFinite(tmdbId)) {
-		throw createError(
-			ErrorCode.VALIDATION_ERROR,
-			"Missing or invalid TMDB ID for update.",
-			"Unable to update this movie because its TMDB ID is unknown.",
-		);
-	}
-
 	if (!Number.isSafeInteger(baseline.id) || baseline.id <= 0) editConflict();
 	const baseMovie = await client.getMovieById(baseline.id, credentials);
 

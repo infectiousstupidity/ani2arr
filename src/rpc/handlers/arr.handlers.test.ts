@@ -84,7 +84,7 @@ const credentials: ProviderCredentials = {
 	apiKey: "secret",
 };
 
-let revision: string;
+const revision = await connectionRevision(credentials);
 const qualityProfileId = 1 as ProviderQualityProfileId;
 
 const sonarrForm = {
@@ -179,10 +179,12 @@ const statusCases = [
 ];
 
 describe("Arr RPC handlers", () => {
-	beforeEach(async () => {
+	beforeEach(() => {
 		vi.resetAllMocks();
-		revision = await connectionRevision(credentials);
 
+		providerConfigMock.requireProviderCredentials.mockResolvedValue(
+			credentials,
+		);
 		providerConfigMock.requireProviderConfig.mockResolvedValue({
 			credentials,
 			options: providerOptions,
@@ -234,9 +236,6 @@ describe("Arr RPC handlers", () => {
 			library,
 			run,
 		}) => {
-			providerConfigMock.requireProviderCredentials.mockResolvedValue(
-				credentials,
-			);
 			lookup.mockResolvedValue([result]);
 			library.mockRejectedValue(
 				new Error(`library failure ${credentials.apiKey}`),
@@ -262,9 +261,6 @@ describe("Arr RPC handlers", () => {
 	it.each(searches)(
 		"propagates $provider lookup errors",
 		async ({ lookup, library, run }) => {
-			providerConfigMock.requireProviderCredentials.mockResolvedValue(
-				credentials,
-			);
 			const error = new Error("lookup failed");
 			lookup.mockRejectedValue(error);
 			library.mockResolvedValue([]);
@@ -463,84 +459,25 @@ describe("Arr RPC handlers", () => {
 		);
 	}
 
-	it.each([
-		{
-			name: "Sonarr",
-			provider: "sonarr" as const,
-			created: createdSeries,
-			setup: () => {
-				addSonarrSeriesMock.mockResolvedValue(createdSeries);
-			},
-			run: () =>
-				sonarrHandlers.addToSonarr({
-					source: statusSource,
-					connectionRevision: revision,
-					tvdbId: createdSeries.tvdbId,
-					form: sonarrAddForm,
-				}),
-			expectCacheUpdate: () => {
-				expect(
-					apiServicesMock.sonarrLibrary.upsertSeriesSnapshot,
-				).toHaveBeenCalledWith(
-					expect.objectContaining({
-						id: createdSeries.id,
-						tvdbId: createdSeries.tvdbId,
-						title: createdSeries.title,
-					}),
-					credentials,
-				);
-			},
-		},
-		{
-			name: "Radarr",
-			provider: "radarr" as const,
-			created: createdMovie,
-			setup: () => {
-				addRadarrMovieMock.mockResolvedValue(createdMovie);
-			},
-			run: () =>
-				radarrHandlers.addToRadarr({
-					source: statusSource,
-					connectionRevision: revision,
-					tmdbId: createdMovie.tmdbId,
-					form: radarrAddForm,
-				}),
-			expectCacheUpdate: () => {
-				expect(
-					apiServicesMock.radarrLibrary.upsertMovieSnapshot,
-				).toHaveBeenCalledWith(
-					expect.objectContaining({
-						id: createdMovie.id,
-						tmdbId: createdMovie.tmdbId,
-						title: createdMovie.title,
-					}),
-					credentials,
-				);
-			},
-		},
-	])(
-		"updates cache and revision after adding to $name",
-		async ({ provider, created, setup, run, expectCacheUpdate }) => {
-			setup();
-
-			await expect(run()).resolves.toBe(created);
-
-			expectCacheUpdate();
-			expect(apiServicesMock.scheduleLibraryRefresh).toHaveBeenCalledWith(
-				provider,
-			);
-			expect(bumpProviderLibraryRevisionMock).toHaveBeenCalledWith(provider);
-		},
-	);
+	const sonarrTarget = {
+		source: statusSource,
+		connectionRevision: revision,
+		tvdbId: createdSeries.tvdbId,
+	};
+	const radarrTarget = {
+		source: statusSource,
+		connectionRevision: revision,
+		tmdbId: createdMovie.tmdbId,
+	};
+	const sonarrAdd = { ...sonarrTarget, form: sonarrAddForm };
+	const sonarrEdit = {
+		...sonarrTarget,
+		baseline: { ...sonarrForm, id: createdSeries.id, path: "/anime/Example" },
+		form: sonarrForm,
+	};
 
 	it("blocks an old destination both before lookup and before sending", async () => {
-		const input = {
-			source: statusSource,
-			connectionRevision: revision,
-			tvdbId: createdSeries.tvdbId,
-			form: sonarrAddForm,
-		};
-		const changed = { ...input, connectionRevision: "previous" };
+		const changed = { ...sonarrAdd, connectionRevision: "previous" };
 		await expect(sonarrHandlers.addToSonarr(changed)).rejects.toMatchObject({
 			code: ErrorCode.VALIDATION_ERROR,
 		});
@@ -551,9 +488,8 @@ describe("Arr RPC handlers", () => {
 				kind: "unmapped",
 			});
 			await beforeSend();
-			return createdSeries;
 		});
-		await expect(sonarrHandlers.addToSonarr(input)).rejects.toMatchObject({
+		await expect(sonarrHandlers.addToSonarr(sonarrAdd)).rejects.toMatchObject({
 			code: ErrorCode.VALIDATION_ERROR,
 		});
 
@@ -561,12 +497,11 @@ describe("Arr RPC handlers", () => {
 		apiServicesMock.sonarrLibrary.captureCacheGuard.mockReturnValue(
 			() => current,
 		);
-		addSonarrSeriesMock.mockImplementation(async ({ beforeSend }) => {
+		addSonarrSeriesMock.mockImplementationOnce(async ({ beforeSend }) => {
 			current = false;
 			await beforeSend();
-			return createdSeries;
 		});
-		await expect(sonarrHandlers.addToSonarr(input)).rejects.toMatchObject({
+		await expect(sonarrHandlers.addToSonarr(sonarrAdd)).rejects.toMatchObject({
 			code: ErrorCode.VALIDATION_ERROR,
 		});
 		expect(
@@ -581,13 +516,7 @@ describe("Arr RPC handlers", () => {
 			result: createdSeries,
 			remote: addSonarrSeriesMock,
 			upsert: apiServicesMock.sonarrLibrary.upsertSeriesSnapshot,
-			run: () =>
-				sonarrHandlers.addToSonarr({
-					source: statusSource,
-					connectionRevision: revision,
-					tvdbId: tvdb(200),
-					form: sonarrAddForm,
-				}),
+			run: () => sonarrHandlers.addToSonarr(sonarrAdd),
 		},
 		{
 			name: "Sonarr update",
@@ -595,18 +524,7 @@ describe("Arr RPC handlers", () => {
 			result: createdSeries,
 			remote: updateSonarrSeriesMock,
 			upsert: apiServicesMock.sonarrLibrary.upsertSeriesSnapshot,
-			run: () =>
-				sonarrHandlers.updateSonarrSeries({
-					source: statusSource,
-					connectionRevision: revision,
-					tvdbId: tvdb(200),
-					baseline: {
-						...sonarrForm,
-						id: createdSeries.id,
-						path: "/anime/Example",
-					},
-					form: sonarrForm,
-				}),
+			run: () => sonarrHandlers.updateSonarrSeries(sonarrEdit),
 		},
 		{
 			name: "Radarr add",
@@ -615,12 +533,7 @@ describe("Arr RPC handlers", () => {
 			remote: addRadarrMovieMock,
 			upsert: apiServicesMock.radarrLibrary.upsertMovieSnapshot,
 			run: () =>
-				radarrHandlers.addToRadarr({
-					source: statusSource,
-					connectionRevision: revision,
-					tmdbId: tmdb(300),
-					form: radarrAddForm,
-				}),
+				radarrHandlers.addToRadarr({ ...radarrTarget, form: radarrAddForm }),
 		},
 		{
 			name: "Radarr update",
@@ -630,9 +543,7 @@ describe("Arr RPC handlers", () => {
 			upsert: apiServicesMock.radarrLibrary.upsertMovieSnapshot,
 			run: () =>
 				radarrHandlers.updateRadarrMovie({
-					source: statusSource,
-					connectionRevision: revision,
-					tmdbId: tmdb(300),
+					...radarrTarget,
 					baseline: {
 						...radarrForm,
 						id: createdMovie.id,
@@ -642,6 +553,21 @@ describe("Arr RPC handlers", () => {
 				}),
 		},
 	];
+
+	it.each(mutations)(
+		"updates cache and revision after $name",
+		async ({ provider, result, remote, upsert, run }) => {
+			remote.mockResolvedValue(result);
+			await expect(run()).resolves.toBe(result);
+			expect(upsert).toHaveBeenCalledExactlyOnceWith(result, credentials);
+			expect(
+				apiServicesMock.scheduleLibraryRefresh,
+			).toHaveBeenCalledExactlyOnceWith(provider);
+			expect(bumpProviderLibraryRevisionMock).toHaveBeenCalledExactlyOnceWith(
+				provider,
+			);
+		},
+	);
 
 	it.each(mutations)(
 		"returns $name success when local maintenance fails",
@@ -702,17 +628,7 @@ describe("Arr RPC handlers", () => {
 			updateSonarrSeriesMock.mockRejectedValue(partialSuccessError);
 
 			await expect(
-				sonarrHandlers.updateSonarrSeries({
-					source: statusSource,
-					connectionRevision: revision,
-					tvdbId: tvdb(200),
-					baseline: {
-						...sonarrForm,
-						id: createdSeries.id,
-						path: "/anime/Example",
-					},
-					form: sonarrForm,
-				}),
+				sonarrHandlers.updateSonarrSeries(sonarrEdit),
 			).rejects.toMatchObject({
 				code: ErrorCode.API_ERROR,
 				userMessage: partialSuccessError.userMessage,

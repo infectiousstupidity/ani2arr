@@ -33,7 +33,11 @@ export function useSonarrMediaAction(
 		...input,
 		provider: "sonarr",
 		statusQuery: seriesStatus,
-		addMutation: addSeries,
+		addStatus:
+			addSeries.variables?.tvdbId === tvdbId &&
+			addSeries.variables.connectionRevision === connectionRevision
+				? addSeries.status
+				: "idle",
 		hasProviderId: tvdbId !== null,
 		providerRouteSlug: getProviderRouteSlug(
 			"sonarr",

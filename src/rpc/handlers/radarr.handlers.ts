@@ -20,7 +20,6 @@ import type {
 	ProviderCredentials,
 	ProviderFormResources,
 } from "@/providers/types";
-import type { TmdbId } from "@/providers/schemas";
 import type {
 	AddRadarrInput,
 	GetMovieStatusOutput,
@@ -30,12 +29,7 @@ import type {
 	UpdateRadarrInput,
 } from "@/rpc/types";
 import { bumpProviderLibraryRevision } from "@/rpc/revision-signals";
-import { ErrorCode } from "@/shared/errors/error.types";
-import {
-	createError,
-	logError,
-	normalizeError,
-} from "@/shared/errors/error-utils";
+import { logger } from "@/shared/utils/logger";
 import {
 	connectionRevision,
 	maintainArrMutationCache,
@@ -189,34 +183,15 @@ export const radarrHandlers = {
 
 		const [results, library] = await Promise.all([
 			radarrClient.lookupMovies(input.term, credentials),
-			radarrLibrary.getMovieSnapshots(credentials).catch((error: unknown) => {
-				const { code } = normalizeError(error);
-				const message =
-					"Library membership unavailable during manual mapping search.";
-				logError(
-					createError(
-						Object.values(ErrorCode).includes(code)
-							? code
-							: ErrorCode.UNKNOWN_ERROR,
-						message,
-						message,
-					),
-					"radarr lookup",
+			radarrLibrary.getMovieSnapshots(credentials).catch(() => {
+				logger.error(
+					"Radarr library unavailable during manual mapping search.",
 				);
 				return null;
 			}),
 		]);
 
-		const linkedAniListIdsByTmdbId: Record<number, number[]> = {};
-		const uniqueTmdbIds = new Set<TmdbId>();
-
-		for (const movie of results) {
-			const tmdbId = parseTmdbIdOrNull(movie?.tmdbId);
-			if (tmdbId !== null) {
-				uniqueTmdbIds.add(tmdbId);
-			}
-		}
-
+		const uniqueTmdbIds = new Set(results.map((item) => item.tmdbId));
 		const libraryTmdbIds =
 			library
 				?.filter((movie) => uniqueTmdbIds.has(movie.tmdbId))
@@ -226,15 +201,12 @@ export const radarrHandlers = {
 				"radarr",
 				uniqueTmdbIds,
 			);
-		for (const [tmdbId, linked] of linkedAniListIds) {
-			linkedAniListIdsByTmdbId[tmdbId] = linked;
-		}
 
 		return {
 			results,
 			libraryTmdbIds,
-			...(Object.keys(linkedAniListIdsByTmdbId).length > 0
-				? { linkedAniListIdsByTmdbId }
+			...(linkedAniListIds.size > 0
+				? { linkedAniListIdsByTmdbId: Object.fromEntries(linkedAniListIds) }
 				: {}),
 		};
 	},

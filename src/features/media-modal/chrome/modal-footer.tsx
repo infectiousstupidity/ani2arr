@@ -2,6 +2,7 @@
 // src/features/media-modal/chrome/modal-footer.tsx
 
 import type { ReactNode } from "react";
+import type { ProviderSetupForm } from "../setup/provider-setup";
 import Button from "@/shared/ui/primitives/button";
 import { OverwriteTargetWarning } from "../mapping/overwrite-target-warning";
 
@@ -33,15 +34,9 @@ type MappingFooterProps = {
 	onApplyMapping: () => void | Promise<void>;
 };
 
-type SetupFooterProps = {
-	formId: string;
-	canSubmit: boolean;
-	isBusy: boolean;
-	isSubmitting: boolean;
-	submitLabel: string;
-	actionError: string | null;
+type SetupFooterProps = ProviderSetupForm["footerState"] & {
 	onCancel: () => void;
-	onOpenMapping?: (() => void) | undefined;
+	onOpenMapping: () => void;
 };
 
 const FOOTER_BUTTON_CLASS = "h-11 flex-1 md:h-8 md:flex-none";
@@ -236,28 +231,26 @@ export function SetupFooter(props: SetupFooterProps): React.JSX.Element {
 	const {
 		formId,
 		canSubmit,
-		isBusy,
 		isSubmitting,
 		submitLabel,
 		actionError,
 		onCancel,
 		onOpenMapping,
 	} = props;
-	const leftActions = onOpenMapping
-		? [
-				<FooterButtonSlot key="change-mapping">
-					<Button
-						type="button"
-						onClick={onOpenMapping}
-						variant="outline"
-						size="sm"
-						className={FOOTER_AUX_BUTTON_CLASS}
-					>
-						Change mapping
-					</Button>
-				</FooterButtonSlot>,
-			]
-		: null;
+	const leftActions = (
+		<FooterButtonSlot>
+			<Button
+				type="button"
+				onClick={onOpenMapping}
+				disabled={isSubmitting}
+				variant="outline"
+				size="sm"
+				className={FOOTER_AUX_BUTTON_CLASS}
+			>
+				Change mapping
+			</Button>
+		</FooterButtonSlot>
+	);
 	const rightActions = [
 		<FooterButtonSlot key="cancel">
 			<Button
@@ -265,7 +258,7 @@ export function SetupFooter(props: SetupFooterProps): React.JSX.Element {
 				variant="outline"
 				size="sm"
 				className={FOOTER_BUTTON_CLASS}
-				disabled={isBusy}
+				disabled={isSubmitting}
 			>
 				Exit modal
 			</Button>

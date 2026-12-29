@@ -7,11 +7,10 @@ import {
 	getSetupError,
 	hasAddChoices,
 	isSetupBlocked,
-	type ProviderSetupFooterState,
+	type ProviderSetupForm,
 	type ProviderSetupProps,
 } from "../setup/provider-setup";
 import type { ProviderFormResources } from "@/providers/types";
-import { normalizeRadarrFormState } from "@/providers/radarr/form-state";
 import type { RadarrFormState } from "@/providers/radarr/form-state";
 import { useAddMovie, useUpdateMovie } from "@/queries/radarr";
 import { BaseProviderSetupPanel } from "../setup/provider-setup-panel";
@@ -35,11 +34,6 @@ type RadarrDraftState = {
 	values: RadarrFormState;
 };
 
-type RadarrSetupFormResult = {
-	content: React.JSX.Element;
-	footerState: ProviderSetupFooterState;
-};
-
 type RadarrSetupFieldsInput = {
 	targetLoading: boolean;
 	target: RadarrSetupTarget | null;
@@ -58,10 +52,6 @@ function getHeaderDescription(mode: "add" | "edit"): string {
 	return mode === "edit"
 		? "Update the folder and quality settings for this Radarr item."
 		: "Choose the root folder and add options for this movie.";
-}
-
-function getInitialValues(target: RadarrSetupTarget | null): RadarrFormState {
-	return normalizeRadarrFormState(target?.initialFormValues);
 }
 
 function getPathPreview(
@@ -137,7 +127,7 @@ function renderRadarrSetupFields(
 
 export function useRadarrSetupForm(
 	props: ProviderSetupProps & { target: RadarrSetupTarget | null },
-): RadarrSetupFormResult {
+): ProviderSetupForm {
 	const {
 		formId,
 		connectionRevision,
@@ -156,7 +146,9 @@ export function useRadarrSetupForm(
 	const targetKey = target
 		? `${connectionRevision}:${target.key}:${target.tmdbId}`
 		: null;
-	const initialValues = getInitialValues(target);
+	const initialValues: RadarrFormState = target?.initialFormValues ?? {
+		freeformTags: [],
+	};
 	const initialDraft = {
 		targetKey,
 		baselinePath: target?.mode === "edit" ? target.movie.path : "",
@@ -182,13 +174,12 @@ export function useRadarrSetupForm(
 	const mutation = mode === "edit" ? updateMovie : addMovie;
 
 	const footerState = {
+		formId,
 		canSubmit,
-		isBusy: isSubmitting,
-		isDirty,
 		isSubmitting,
 		submitLabel: mode === "edit" ? "Save changes" : "Add movie",
-		actionError: getSetupError(mutation.error),
-	} satisfies ProviderSetupFooterState;
+		actionError: getSetupError(mutation, connectionRevision, target?.tmdbId),
+	};
 
 	const onFieldChange = <K extends keyof RadarrFormState>(
 		field: K,
@@ -261,7 +252,7 @@ export function useRadarrSetupForm(
 	);
 
 	if (!pathPreview) {
-		return { content: panel, footerState };
+		return { content: panel, isDirty, footerState };
 	}
 
 	return {
@@ -274,6 +265,7 @@ export function useRadarrSetupForm(
 				{panel}
 			</form>
 		),
+		isDirty,
 		footerState,
 	};
 }

@@ -162,7 +162,6 @@ export function SonarrModal({
 			verificationSettled={verificationSettled}
 			canShowSetup={canShowSonarrSetup({ isConfigured, status: rawStatus })}
 			setupTargetLoading={setupTargetLoading}
-			setupFormId={SETUP_FORM_ID}
 			setupForm={setupForm}
 			MappingPanel={SonarrMappingPanel}
 		/>

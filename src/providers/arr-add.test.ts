@@ -37,8 +37,8 @@ describe("Arr add workflows", () => {
 			id: 12 as SonarrSeriesId,
 			...lookupSeries,
 			qualityProfileId,
-			rootFolderPath: "/series",
-			path: "/series/Lookup Series [tvdb-34]",
+			rootFolderPath: "/series ",
+			path: "/series /Lookup Series [tvdb-34]",
 			monitored: true,
 			monitorNewItems: "all" as const,
 			seriesType: "anime" as const,
@@ -60,7 +60,7 @@ describe("Arr add workflows", () => {
 				{
 					tvdbId,
 					form: {
-						rootFolderPath: "/series",
+						rootFolderPath: "/series ",
 						qualityProfileId,
 						seriesType: "anime",
 						seasonFolder: true,
@@ -89,7 +89,7 @@ describe("Arr add workflows", () => {
 			expect.objectContaining({
 				tvdbId,
 				qualityProfileId,
-				rootFolderPath: "/series",
+				rootFolderPath: "/series ",
 				seriesType: "anime",
 				seasonFolder: true,
 				monitored: true,
@@ -119,8 +119,8 @@ describe("Arr add workflows", () => {
 			...lookupMovie,
 			id: 12 as RadarrMovieId,
 			qualityProfileId,
-			rootFolderPath: "/movies",
-			path: "/movies/Lookup Movie [tmdb-34]",
+			rootFolderPath: "/movies ",
+			path: "/movies /Lookup Movie [tmdb-34]",
 			monitored: false,
 			minimumAvailability: "released" as const,
 			tags: [existingTagId, createdTagId],
@@ -140,7 +140,7 @@ describe("Arr add workflows", () => {
 				{
 					tmdbId,
 					form: {
-						rootFolderPath: "/movies",
+						rootFolderPath: "/movies ",
 						qualityProfileId,
 						minimumAvailability: "released",
 						tags: [existingTagId],
@@ -166,7 +166,7 @@ describe("Arr add workflows", () => {
 				tmdbId,
 				imdbId: "tt0034",
 				qualityProfileId,
-				rootFolderPath: "/movies",
+				rootFolderPath: "/movies ",
 				monitored: false,
 				minimumAvailability: "released",
 				tags: [existingTagId, createdTagId],
