@@ -9,6 +9,14 @@ Ani2arr is a WXT browser extension for AniList, AniChart, and MyAnimeList pages 
 ## Relevant skills:
 
 - `wxt-browser-extension` for extension runtime, entrypoints, storage, messaging, manifest, and content-script work.
+- Foundation's `browser-extension-release` for [public store release reviews](docs/dev/git-release-workflow.md).
+  Keep WXT submissions in separate protected GitHub Actions jobs for Firefox
+  (listed on AMO) and Chrome Web Store. Isolate credentials by store and use
+  short-lived Google access. Do not use private signing or OpenBao in Actions.
+  For preparation, check the full commit, store IDs, destinations, channels,
+  version and archive SHA-256 hashes against independent approval. Report the
+  hashes and stop before submission. Track review and publication separately
+  for each store. Check store state before retrying only the affected job.
 - `react-best-practices` for React UI work.
 - `boring-architecture` for boundary or data-flow changes.
 - `code-simplicity-review` for code, folder, architecture, and plan simplification.
