@@ -5,6 +5,7 @@ import { releaseNotes } from "./release.mjs";
 import { planFirefox } from "./release-amo.mjs";
 import { firefoxVersion, screenshotHash } from "./release-listings.mjs";
 import {
+	checkChrome,
 	chromeStatus,
 	submissionArgs,
 	verificationTargets,
@@ -35,6 +36,25 @@ test("schedule follows overlapping releases across pages through the timeout win
 	assert.throws(() =>
 		verificationTargets({ ...release, tag_name: "bad" }, false),
 	);
+});
+
+test("newer Chrome publication does not clear an overdue release", async (t) => {
+	t.mock.property(process, "env", {
+		CHROME_PUBLISHER_ID: "test",
+		CHROME_SERVICE_ACCOUNT_ACCESS_TOKEN: "sample",
+		OVERDUE: "true",
+	});
+	t.mock.method(globalThis, "fetch", async () =>
+		Response.json({
+			itemId: "eabpmdcepaidljblhlojckmkmnhdlfcc",
+			publishedItemRevisionStatus: {
+				state: "PUBLISHED",
+				distributionChannels: [{ crxVersion: "2.3.0" }],
+			},
+		}),
+	);
+	await checkChrome("2.3.0", true);
+	await assert.rejects(checkChrome("2.2.0", true), /timeout/);
 });
 
 test("Firefox verifies only public metadata and fails overdue 404s", async (t) => {

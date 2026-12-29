@@ -66,7 +66,7 @@ function pending(store, version) {
 	assert.notEqual(process.env.OVERDUE, "true", `30-day timeout: ${message}`);
 }
 
-async function checkChrome(version, verify) {
+export async function checkChrome(version, verify) {
 	const publisher = process.env.CHROME_PUBLISHER_ID;
 	const token = process.env.CHROME_SERVICE_ACCOUNT_ACCESS_TOKEN;
 	assert.ok(publisher && token, "Missing Chrome publisher ID or access token");
@@ -85,7 +85,7 @@ async function checkChrome(version, verify) {
 				(live) => live.localeCompare(version, "en", { numeric: true }) > 0,
 			)
 		)
-			return report(`Chrome ${version} superseded; publication unconfirmed.`);
+			return pending("Chrome (superseded; publication unconfirmed)", version);
 		assert.ok(
 			status.submission === "PENDING_REVIEW",
 			`Chrome ${version} is not published. Check the dashboard.`,
