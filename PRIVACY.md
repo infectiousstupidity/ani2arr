@@ -1,6 +1,6 @@
 # ani2arr Privacy Policy
 
-Last updated: December 26, 2026
+Last updated: December 31, 2026
 
 ## Summary
 
@@ -132,6 +132,17 @@ credentials, or cookies to Jikan.
 ani2arr downloads the public [AniBridge mapping file](https://github.com/anibridge/anibridge-mappings/releases/download/v3/mappings.min.json)
 to match AniList and MyAnimeList entries to TVDB and TMDB IDs locally.
 GitHub may serve the download through `release-assets.githubusercontent.com`.
+
+### 6. Covers, banners and posters
+
+ani2arr may load artwork from AniList
+(`s4.anilist.co`) or MyAnimeList (`cdn.myanimelist.net`). The **UI & Actions**
+settings page also loads a sample cover from AniList. Seerr matches and search
+results can load posters from TMDB (`image.tmdb.org`).
+
+Your browser requests these images directly. The image host can see your IP
+address and the image requested. ani2arr does not include your Sonarr, Radarr
+or Seerr API keys in these requests.
 
 ## What ani2arr does not do
 

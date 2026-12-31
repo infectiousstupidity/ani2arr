@@ -16,54 +16,67 @@
 
 ![AniList with green checks for titles in the library and blue plus signs for titles you can add](docs/images/browse-page.png)
 
-ani2arr is a browser extension that matches the anime you’re browsing to a
-series or movie. It checks your connected services and shows you what’s
-already in your library and what’s been requested.
-
-## What you can do
-
-| Service | Actions |
-| --- | --- |
-| **Sonarr** | Add series, choose which seasons to monitor and edit existing entries. |
-| **Radarr** | Add movies, choose a quality profile and edit existing entries. |
-| **Seerr** | Request movies or individual TV seasons and check their request status. |
-
-You need access to at least one of these services. If someone shares their
-Seerr server with you, you can use it without setting up Sonarr or Radarr.
-
-<p align="center">
-  <a href="docs/images/modal-add.png"><img src="docs/images/modal-add.png" width="48%" alt="Review the match for Kagurabachi and choose a Sonarr quality profile and series type"></a>
-  <a href="docs/images/modal-seerr-request.png"><img src="docs/images/modal-seerr-request.png" width="48%" alt="Choose which One Piece seasons to request through Seerr on MyAnimeList"></a>
-</p>
-
-With saved defaults, **Add to Sonarr** and **Add to Radarr** work in one
-click. To review your settings first, open the menu beside the button.
-You can [correct a match](docs/troubleshooting.md#fix-a-match) if ani2arr
-picks the wrong title.
-
-## Browse an entire season
-
-On [AniList](https://anilist.co/search/anime), you can hide titles you’re
-not interested in, select several anime or choose **Add season** to review
-a season’s lineup, such as Spring 2027.
-
-Filter the list, check the matches and remove anything you don’t want before
-confirming. Sonarr and Radarr skip existing entries. To request several
-titles together, [use a signed-in Seerr 3.5.2 session](docs/troubleshooting.md#request-through-seerr).
-
-![AniList season review showing a movie to add, a series that needs a match and a series already in Sonarr](docs/images/bulk-review.png)
+For Sonarr and Radarr, a **green check** means the title is already in
+your library. A **blue plus** lets you add it. Hover over the icon or focus it
+with Tab to see what clicking will do.
 
 ## Getting started
 
-1. Install ani2arr for Firefox 142+ or Chrome/Chromium 120+ using the links above.
-2. Open the extension settings and enter the full address of each service you use.
-3. Connect your service.
-   - For **Sonarr or Radarr**, enter your API key and choose a quality profile, root folder and monitoring preferences.
-   - For **Seerr**, sign in to Seerr in the same browser profile and select **Check Seerr session**.
-4. Open an anime on [AniList](https://anilist.co/search/anime), [AniChart](https://anichart.net/) or [MyAnimeList](https://myanimelist.net/anime/season).
+Install the browser extension for Firefox 142+ or Chrome/Chromium using the
+links above. You only need one service. If someone shares their Seerr server
+with you, you can request anime without running Sonarr or Radarr.
 
-Your existing services handle requests and downloads. There’s no extra server
-to install. ani2arr can’t delete titles from your library.
+1. Click the ani2arr toolbar icon and choose **Full**.
+2. Choose a service and enter its final address, including any path such as
+   `https://media.example/sonarr`. Redirects won’t work. Allow access when prompted.
+3. Connect the service.
+   - For **Sonarr or Radarr**, copy the API key from the service’s **Settings → General**.
+     In ani2arr, paste the key, choose **Connect and save**, then set your
+     quality profile, root folder and monitoring preferences.
+   - For **Seerr**, sign in to Seerr in the same browser profile and choose
+     **Check Seerr session** in ani2arr.
+
+## Where to find the buttons
+
+| Site | Where to look |
+| --- | --- |
+| [AniList](https://anilist.co/search/anime) | Below the cover on anime pages and on browse cards. Only here can you hide titles, select several or review an entire season. |
+| [AniChart](https://anichart.net/) | Top left of each seasonal card. |
+| [MyAnimeList](https://myanimelist.net/anime/season) | Below your list status on anime pages, on seasonal cards and in rankings and search results. |
+
+<p align="center">
+  <a href="docs/images/anichart.png"><img src="docs/images/anichart.png" width="560" alt="AniChart seasonal cards with ani2arr buttons in the upper left"></a><br>
+  <em>On AniChart, ani2arr adds the buttons at the top left of each cover.</em>
+</p>
+
+## Add or request a title
+
+Check the label before clicking. **Add to Sonarr** adds a series immediately
+with your defaults. **Add to Sonarr…** opens the options first. The same
+applies to movies in Radarr. To review before adding, click the arrow beside
+the button and choose **Sonarr options…** or **Radarr options…**.
+
+| Sonarr | Seerr |
+| :---: | :---: |
+| [![Kagurabachi matched to a Sonarr series](docs/images/modal-add.png)](docs/images/modal-add.png) | [![One Piece season checklist in Seerr](docs/images/modal-seerr-request.png)](docs/images/modal-seerr-request.png) |
+| Check the match and quality profile. | Choose which TV seasons to request. |
+
+Click **In Sonarr** or **In Radarr** to edit a library entry. Seerr lets
+you request movies or TV seasons and check their status. ani2arr can’t
+delete titles from your library. [Wrong match?](docs/usage.md#fix-a-match)
+
+## Browse an entire season
+
+On [AniList](https://anilist.co/search/anime), use the toolbar at the bottom.
+
+- **Add season** reviews an entire release lineup, such as Spring 2027, for Sonarr and Radarr.
+- **Select** lets you pick titles to review or [request through Seerr](docs/usage.md#request-through-seerr)
+  using a verified Seerr 3.5.2 browser session.
+
+Filter the list and uncheck anything you don’t want before confirming.
+Bulk additions skip existing library entries.
+
+![AniList review with a movie to add, a series that needs a match and a series already in Sonarr](docs/images/bulk-review.png)
 
 ## Privacy
 
@@ -75,7 +88,7 @@ anime. There are no ads, analytics or developer-operated servers.
 
 ## Help and support
 
-[Using ani2arr and troubleshooting](docs/troubleshooting.md) ·
+[Using ani2arr and troubleshooting](docs/usage.md) ·
 [Report a bug](https://github.com/infectiousstupidity/ani2arr/issues/new?template=bug_report.yml) ·
 [Report a mapping issue](https://github.com/infectiousstupidity/ani2arr/issues/new?template=mapping_issue.yml) ·
 [Request a feature](https://github.com/infectiousstupidity/ani2arr/issues/new?template=feature_request.yml)
