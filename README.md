@@ -44,10 +44,10 @@ with you, you can request anime without running Sonarr or Radarr.
 | [AniChart](https://anichart.net/) | Top left of each seasonal card. |
 | [MyAnimeList](https://myanimelist.net/anime/season) | Below your list status on anime pages, on seasonal cards and in rankings and search results. |
 
-<p align="center">
-  <a href="docs/images/anichart.png"><img src="docs/images/anichart.png" width="560" alt="AniChart seasonal cards with ani2arr buttons in the upper left"></a><br>
-  <em>On AniChart, ani2arr adds the buttons at the top left of each cover.</em>
-</p>
+| AniChart | MyAnimeList |
+| :---: | :---: |
+| [![AniChart seasonal cards with ani2arr buttons in the upper left](docs/images/anichart.png)](docs/images/anichart.png) | [![Trigun on MyAnimeList with the Sonarr menu open to Sonarr options and Change match](docs/images/myanimelist.png)](docs/images/myanimelist.png) |
+| Look at the top left of each cover. | Open the arrow beside **Add to Sonarr**. |
 
 ## Add or request a title
 
@@ -72,6 +72,10 @@ On [AniList](https://anilist.co/search/anime), use the toolbar at the bottom.
 - **Add season** reviews an entire release lineup, such as Spring 2027, for Sonarr and Radarr.
 - **Select** lets you pick titles to review or [request through Seerr](docs/usage.md#request-through-seerr)
   using a verified Seerr 3.5.2 browser session.
+
+[![AniList with Hirayasumi and Spirit Circle checked, hover actions open on Spirit Circle and Review 2 titles in the toolbar](docs/images/anilist-selection.png)](docs/images/anilist-selection.png)
+
+*Hover over a cover for individual actions, or use the toolbar to review your selection.*
 
 Filter the list and uncheck anything you don’t want before confirming.
 Bulk additions skip existing library entries.

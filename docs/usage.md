@@ -32,6 +32,10 @@ Under **Primary browse-card status**, choose **Arr** (Sonarr/Radarr) or
 3. Choose **Overwrite mapping**. To undo this later, return to the same
    screen and choose **Reset to automatic**.
 
+[![Sonarr search results for Trigun with the 1998 series selected and its preview on the right](images/sonarr-match.png)](images/sonarr-match.png)
+
+*Check the year and TVDB ID in the preview before changing the match.*
+
 **Seerr**
 
 Open **Find Seerr match…** or the current Seerr status. Choose
