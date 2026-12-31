@@ -32,8 +32,8 @@ You need access to at least one of these services. If someone shares their
 Seerr server with you, you can use it without setting up Sonarr or Radarr.
 
 <p align="center">
-  <a href="docs/images/modal-add.png"><img src="docs/images/modal-add.png" width="58%" alt="Review the match for Kagurabachi and choose a Sonarr quality profile and series type"></a>
-  <a href="docs/images/modal-seerr-request.png"><img src="docs/images/modal-seerr-request.png" width="38%" alt="Choose which seasons to request through Seerr"></a>
+  <a href="docs/images/modal-add.png"><img src="docs/images/modal-add.png" width="48%" alt="Review the match for Kagurabachi and choose a Sonarr quality profile and series type"></a>
+  <a href="docs/images/modal-seerr-request.png"><img src="docs/images/modal-seerr-request.png" width="48%" alt="Choose which One Piece seasons to request through Seerr on MyAnimeList"></a>
 </p>
 
 With saved defaults, **Add to Sonarr** and **Add to Radarr** work in one
