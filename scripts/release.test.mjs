@@ -76,22 +76,18 @@ test("Firefox verifies only public metadata and fails overdue 404s", async (t) =
 	await assert.rejects(verifyFirefox("2.2.0"), /timeout/);
 });
 
-const badge = 'alt="Release 2.2.0" src="/badge/Release-v2.2.0-gray"';
 const entry = "## v2.2.0 - New\n\nReleased: 2026-12-20\n";
 
 test("publish the dated section only and reject mismatched metadata", () => {
 	assert.equal(
-		releaseNotes("2.2.0", "v2.2.0", `${entry}\n## v2.1.0 - Old`, badge),
+		releaseNotes("2.2.0", "v2.2.0", `${entry}\n## v2.1.0 - Old`),
 		entry,
 	);
-	assert.throws(() => releaseNotes("2.2.0", "v2.2.1", entry, badge));
-	assert.throws(() => releaseNotes("2.2.0", "v2.2.0", entry, "old badge"));
-	assert.throws(() =>
-		releaseNotes("2.2.0", "v2.2.0", "## v2.1.0 - Old", badge),
-	);
+	assert.throws(() => releaseNotes("2.2.0", "v2.2.1", entry));
+	assert.throws(() => releaseNotes("2.2.0", "v2.2.0", "## v2.1.0 - Old"));
 	const draft = entry.replace("2026-12-20", "Unreleased");
-	assert.equal(releaseNotes("2.2.0", undefined, draft, badge), draft);
-	assert.throws(() => releaseNotes("2.2.0", "v2.2.0", draft, badge));
+	assert.equal(releaseNotes("2.2.0", undefined, draft), draft);
+	assert.throws(() => releaseNotes("2.2.0", "v2.2.0", draft));
 });
 
 test("no live submission on dispatch, unprotected tags, wrong versions or unknown modes", () => {
@@ -147,7 +143,6 @@ test("only the current release's highlights are public on AMO; never truncate an
 		"2.2.0",
 		"v2.2.0",
 		`${entry}\n### Highlights\n\nNew features.\n\n### Added\n${long}\n## v2.1.0 - Old`,
-		badge,
 	);
 	assert.deepEqual(firefoxVersion(notes, "Build help"), {
 		version: {

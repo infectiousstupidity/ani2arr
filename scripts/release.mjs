@@ -13,13 +13,8 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { prepareListings } from "./release-listings.mjs";
 
-export function releaseNotes(version, tag, changelog, readme) {
+export function releaseNotes(version, tag, changelog) {
 	assert.match(version, /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/);
-	assert.ok(
-		readme.includes(`alt="Release ${version}"`) &&
-			readme.includes(`/badge/Release-v${version}-`),
-		"Update the README release badge",
-	);
 	const notes = changelog.split(/^## /m, 2)[1]?.trim();
 	assert.ok(
 		notes?.startsWith(`v${version} - `),
@@ -73,7 +68,6 @@ if (import.meta.main) {
 		version,
 		process.env.RELEASE_TAG,
 		readFileSync("CHANGELOG.md", "utf8"),
-		readFileSync("README.md", "utf8"),
 	);
 	const stem = `ani2arr-${version}`;
 	const firefox = `${stem}-firefox.zip`;

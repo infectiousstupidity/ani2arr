@@ -1,6 +1,6 @@
 # Releasing ani2arr
 
-For setup and local checks, see [Development](../../README.md#development)
+For setup and local checks, see [Contributing](../../CONTRIBUTING.md)
 and the [commit instructions](../../.github/commit-instructions.md).
 
 ## Release
@@ -84,8 +84,8 @@ support information separately; these are not managed by the workflow.
 
 ### Rehearse, then release
 
-1. Prepare a PR. Align the `package.json` version, first `CHANGELOG.md` section
-   and README badge. Review permissions, privacy disclosures, listing text
+1. Prepare a PR. Match the `package.json` version to the first section of
+   `CHANGELOG.md`. Review permissions, privacy disclosures, listing text
    and upgrade behavior. Replace `Released: Unreleased` with the date before
    tagging. The first changelog section becomes the GitHub notes.
 2. In a clean Linux checkout with the frozen install, `unzip` and `diff`, run:
