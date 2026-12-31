@@ -60,6 +60,7 @@ function createMovie(overrides: Partial<RadarrMovie> = {}): RadarrMovie {
 
 describe("Arr edit workflows", () => {
 	it("updates the full Sonarr payload and applies the monitoring action", async () => {
+		const beforeSend = vi.fn();
 		const existingSeries = createSeries({
 			path: "/series/anime1",
 			tags: [1 as ProviderTagId],
@@ -70,7 +71,6 @@ describe("Arr edit workflows", () => {
 			title: "Refreshed Series",
 		};
 		const client = {
-			findSeriesByTvdbId: vi.fn(async () => existingSeries),
 			getSeriesById: vi
 				.fn()
 				.mockResolvedValueOnce(existingSeries)
@@ -88,7 +88,8 @@ describe("Arr edit workflows", () => {
 			updateSonarrSeries(
 				{
 					tvdbId,
-					title: "Example Series",
+					beforeSend,
+					baseline: { ...existingSeries, freeformTags: [] },
 					form: {
 						rootFolderPath: "/series-4k",
 						qualityProfileId: updatedQualityProfileId,
@@ -120,24 +121,53 @@ describe("Arr edit workflows", () => {
 				statistics: { episodeCount: 12 },
 			}),
 			credentials,
-			{ moveFiles: true },
+			{ moveFiles: true, beforeSend },
 		);
 		expect(client.setSeriesMonitorMode).toHaveBeenCalledWith(
 			existingSeries.id,
 			"all",
 			credentials,
+			{ beforeSend },
 		);
 	});
 
-	it.each([undefined, "/tv "])(
+	it.each([
+		{ id: 13 as RadarrMovieId },
+		{ path: "/movies/Renamed" },
+		{ qualityProfileId: 77 as ProviderQualityProfileId },
+		{ tags: [tagId] },
+	])("rejects conflicting edits before creating tags (%o)", async (change) => {
+		const baseline = { ...createMovie(), freeformTags: [] };
+		const form = {
+			rootFolderPath: "/movies-4k",
+			qualityProfileId: updatedQualityProfileId,
+			freeformTags: ["new"],
+		};
+		const client = { getMovieById: async () => createMovie(change) };
+		await expect(
+			updateRadarrMovie(
+				{ tmdbId, baseline, form, credentials },
+				{ client: client as unknown as RadarrClient },
+			),
+		).rejects.toMatchObject({ code: "VALIDATION_ERROR" });
+	});
+
+	it.each([undefined, "/tv ", "/old"])(
 		"does not move Sonarr media under a root with a trailing space (%s)",
 		async (selectedRoot) => {
 			const series = createSeries({
 				rootFolderPath: "/tv ",
 				path: "/tv /Example Series",
+				tags: [tagId],
 			});
+			const baseline =
+				selectedRoot === "/old"
+					? createSeries({
+							rootFolderPath: "/old",
+							path: "/old/Example Series",
+						})
+					: series;
 			const client = {
-				findSeriesByTvdbId: vi.fn(async () => series),
 				getSeriesById: vi.fn(async () => series),
 				getSeriesFolderName: vi.fn(async () => ({ folder: "Example Series" })),
 				updateSeries: vi.fn(async () => series),
@@ -146,12 +176,13 @@ describe("Arr edit workflows", () => {
 			await updateSonarrSeries(
 				{
 					tvdbId,
-					title: series.title,
+					baseline: { ...baseline, freeformTags: [] },
 					form: {
 						...(selectedRoot === undefined
 							? {}
 							: { rootFolderPath: selectedRoot }),
 						monitored: false,
+						tags: baseline.tags,
 						freeformTags: [],
 					},
 					credentials,
@@ -188,7 +219,6 @@ describe("Arr edit workflows", () => {
 				qualityProfileId: updatedQualityProfileId,
 			};
 			const client = {
-				findSeriesByTvdbId: vi.fn(async () => existingSeries),
 				getSeriesById: vi
 					.fn()
 					.mockResolvedValueOnce(existingSeries)
@@ -204,7 +234,7 @@ describe("Arr edit workflows", () => {
 				updateSonarrSeries(
 					{
 						tvdbId,
-						title: existingSeries.title,
+						baseline: { ...existingSeries, freeformTags: [] },
 						form: {
 							qualityProfileId: updatedQualityProfileId,
 							freeformTags: [],
@@ -229,6 +259,7 @@ describe("Arr edit workflows", () => {
 				existingSeries.id,
 				"all",
 				credentials,
+				{},
 			);
 			expect(client.getSeriesById).toHaveBeenCalledTimes(
 				step === "readback" ? 2 : 1,
@@ -247,10 +278,10 @@ describe("Arr edit workflows", () => {
 				rootFolderPath: "/movies ",
 				path: currentPath,
 				folderName: currentPath,
+				tags: [tagId],
 			});
 			const fetchMock = vi
 				.fn<typeof fetch>()
-				.mockResolvedValueOnce(Response.json([createMovie()]))
 				.mockResolvedValueOnce(Response.json(fullMovie))
 				.mockResolvedValueOnce(Response.json({ ...fullMovie, path }));
 			vi.stubGlobal("fetch", fetchMock);
@@ -258,8 +289,9 @@ describe("Arr edit workflows", () => {
 			await updateRadarrMovie(
 				{
 					tmdbId,
+					baseline: { ...fullMovie, freeformTags: [] },
 					form: {
-						...(root === undefined ? {} : { rootFolderPath: root }),
+						...(root === undefined ? {} : { rootFolderPath: root, tags: [] }),
 						monitored: false,
 						freeformTags: [],
 					},
@@ -268,7 +300,7 @@ describe("Arr edit workflows", () => {
 				{ client: new RadarrClient({ hasUrlPermission: async () => true }) },
 			);
 
-			const [url, request] = fetchMock.mock.calls[2] ?? [];
+			const [url, request] = fetchMock.mock.calls[1] ?? [];
 			expect(url).toBe(
 				`${credentials.url}/api/v3/movie/${fullMovie.id}?moveFiles=${move}`,
 			);
@@ -276,6 +308,7 @@ describe("Arr edit workflows", () => {
 			expect(JSON.parse(String(request?.body))).toEqual({
 				...fullMovie,
 				rootFolderPath: root ?? fullMovie.rootFolderPath,
+				tags: root === undefined ? [tagId] : [],
 				path,
 				monitored: false,
 			});

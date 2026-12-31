@@ -14,6 +14,7 @@ import { anilistBrowseAdapter } from "@/content/anilist/browse/adapter";
 import { BrowseOverlays } from "@/content/browse/browse-overlays";
 import { createExtensionQueryClient } from "@/queries/query-client";
 import { queryKeys } from "@/queries/query-keys";
+import { watchA2aBroadcasts } from "@/queries/use-a2a-broadcasts";
 import { createDefaultPublicOptions } from "@/settings/schema";
 import {
 	buildAniListCards,
@@ -79,20 +80,6 @@ const fakeApi: Record<string, (...args: unknown[]) => Promise<unknown>> = {
 			isInLibrary: false,
 		};
 	},
-	async getSeriesStatuses(inputs) {
-		await delay();
-		return (inputs as unknown[]).map(() => ({
-			mapping: { kind: "mapped", source: "upstream", providerId: 1 },
-			isInLibrary: false,
-		}));
-	},
-	async getMovieStatuses(inputs) {
-		await delay();
-		return (inputs as unknown[]).map(() => ({
-			mapping: { kind: "mapped", source: "upstream", providerId: 1 },
-			isInLibrary: false,
-		}));
-	},
 	async getAniListMetadata() {
 		await delay();
 		return { metadata: [] };
@@ -152,6 +139,7 @@ async function run(seerr: boolean) {
 		retry: false,
 	});
 	client.setQueryData(queryKeys.publicOptions(), options);
+	const stopBroadcasts = watchA2aBroadcasts(client);
 
 	const host = document.createElement("div");
 	document.body.append(host);
@@ -217,6 +205,7 @@ async function run(seerr: boolean) {
 		`${messages.count} ${JSON.stringify(Object.fromEntries(calls))}`,
 	);
 	await act(async () => root.unmount());
+	stopBroadcasts();
 }
 
 describe("browse overlays RPC traffic", () => {

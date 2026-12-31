@@ -39,21 +39,20 @@ describe("sonarr setup values", () => {
 		type DirtyInput = Parameters<typeof isSonarrSetupDraftDirty>[0];
 		const isDirty = (
 			values: DirtyInput["values"],
-			monitoringAction: DirtyInput["monitoringAction"] = defaults.monitoringAction,
+			monitoringAction: DirtyInput["monitoringAction"] = "noChange",
 		) =>
 			isSonarrSetupDraftDirty({
-				baselineValues: defaults.form,
+				baselineValues: defaults,
 				values,
-				baselineMonitoringAction: defaults.monitoringAction,
 				monitoringAction,
 			});
 		const changed = {
-			...defaults.form,
+			...defaults,
 			qualityProfileId: parseProviderQualityProfileId(66),
 		};
 		const reverted = {
 			...changed,
-			qualityProfileId: defaults.form.qualityProfileId,
+			qualityProfileId: defaults.qualityProfileId,
 		};
 
 		expect(isDirty(changed)).toBe(true);
@@ -81,7 +80,6 @@ describe("sonarr setup values", () => {
 			getSonarrSetupTarget({
 				identityKey: "anilist:1",
 				status,
-				targetTitle: "Fallback",
 				storedDefaults: {},
 			}),
 		).toBeNull();
@@ -101,7 +99,6 @@ describe("sonarr setup values", () => {
 		const target = getSonarrSetupTarget({
 			identityKey: "anilist:1",
 			status,
-			targetTitle: "Fallback",
 			storedDefaults: {},
 		});
 
@@ -109,7 +106,6 @@ describe("sonarr setup values", () => {
 			mode: "edit",
 			key: "sonarr:edit:anilist:1:11",
 			tvdbId: parseTvdbId(22),
-			title: "Editable Series",
 			initialFormValues: {
 				qualityProfileId: parseProviderQualityProfileId(33),
 				rootFolderPath: "/media/series",
@@ -120,7 +116,6 @@ describe("sonarr setup values", () => {
 				tags: [parseProviderTagId(44)],
 				freeformTags: [],
 			},
-			initialMonitoringAction: "noChange",
 		});
 		expect(target?.initialFormValues.addOptions).toBeUndefined();
 	});
@@ -139,7 +134,6 @@ describe("sonarr setup values", () => {
 			getSonarrSetupTarget({
 				identityKey: "anilist:1",
 				status,
-				targetTitle: "Add Series",
 				storedDefaults: {
 					rootFolderPath: "/defaults",
 					qualityProfileId: parseProviderQualityProfileId(44),
@@ -149,7 +143,6 @@ describe("sonarr setup values", () => {
 			mode: "add",
 			key: "sonarr:add:anilist:1:22",
 			tvdbId: parseTvdbId(22),
-			title: "Add Series",
 			initialFormValues: {
 				rootFolderPath: "/defaults",
 				qualityProfileId: parseProviderQualityProfileId(44),

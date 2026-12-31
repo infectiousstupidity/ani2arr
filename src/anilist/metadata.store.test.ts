@@ -26,8 +26,10 @@ const storeFor = (name: string): Map<IDBValidKey, unknown> => {
 const createMockDb = () => ({
 	get: async (storeName: string, key: IDBValidKey): Promise<unknown> =>
 		storeFor(storeName).get(key),
-	transaction: () => ({
+	close: vi.fn(),
+	transaction: vi.fn(() => ({
 		objectStore: (storeName: string) => ({
+			get: async (key: IDBValidKey) => storeFor(storeName).get(key),
 			clear: async (): Promise<void> => {
 				storeFor(storeName).clear();
 			},
@@ -36,7 +38,7 @@ const createMockDb = () => ({
 			},
 		}),
 		done: Promise.resolve(),
-	}),
+	})),
 	objectStoreNames: {
 		contains: () => true,
 	},
@@ -66,7 +68,14 @@ describe("AniListMetadataStore", () => {
 		idbMock.openDB.mockResolvedValue(createMockDb());
 	});
 
-	it("skips chunk fetch when stored generatedAt matches manifest", async () => {
+	it("reads a current index in one batch, preserving duplicates and missing IDs", async () => {
+		const db = createMockDb();
+		idbMock.openDB.mockResolvedValue(db);
+		const first = metadataEntry(1, "First");
+		const second = metadataEntry(2, "Second");
+		const missing = parseAniListId(3);
+		idbMock.metadata.set(first.id, first);
+		idbMock.metadata.set(second.id, second);
 		idbMock.syncState.set(SYNC_STATE_KEY, { generatedAt: 10 });
 		const fetchImpl = vi.fn<typeof fetch>(async () =>
 			response({
@@ -76,10 +85,31 @@ describe("AniListMetadataStore", () => {
 		);
 		const store = new AniListMetadataStore({ fetch: fetchImpl });
 
-		await store.getMetadata([]);
+		const ids = [second.id, missing, first.id, second.id, missing];
+		await expect(store.getMetadata(ids)).resolves.toEqual({
+			metadata: [second, first, second],
+			missingIds: [missing, missing],
+		});
 
 		expect(fetchImpl).toHaveBeenCalledTimes(1);
-		expect(idbMock.metadata.size).toBe(0);
+		expect(db.transaction).toHaveBeenCalledExactlyOnceWith(
+			"metadata",
+			"readonly",
+		);
+	});
+
+	it("shares a cold open and retries after a transient failure", async () => {
+		const entry = metadataEntry(1, "First");
+		const store = new AniListMetadataStore({
+			fetch: async () => response({ generatedAt: 20, entries: [entry] }),
+		});
+		idbMock.openDB.mockRejectedValueOnce(new Error("Database unavailable"));
+		const read = () => store.getMetadata([entry.id]);
+		await expect(Promise.all([read(), read()])).rejects.toThrow(
+			"Database unavailable",
+		);
+		await expect(read()).resolves.toEqual({ metadata: [entry] });
+		expect(idbMock.openDB).toHaveBeenCalledTimes(2);
 	});
 
 	it("replaces old rows before storing changed generatedAt entries", async () => {
@@ -113,7 +143,7 @@ describe("AniListMetadataStore", () => {
 		expect(fetchImpl).toHaveBeenCalledTimes(2);
 	});
 
-	it("rejects a chunk that parses fewer entries than the manifest declares", async () => {
+	it("rejects a broken cold import but can use a previous complete index", async () => {
 		const fetchImpl = vi.fn<typeof fetch>(async (input) => {
 			const url = String(input);
 			if (url.includes("part-1")) {
@@ -130,9 +160,14 @@ describe("AniListMetadataStore", () => {
 		});
 		const store = new AniListMetadataStore({ fetch: fetchImpl });
 
-		await store.getMetadata([]);
-		await expect(store.syncFromBundleManifest()).rejects.toThrow(
+		const entry = metadataEntry(1, "Prior");
+		await expect(store.getMetadata([entry.id])).rejects.toThrow(
 			"AniList metadata bundle parse dropped 1 entries",
 		);
+		idbMock.metadata.set(entry.id, entry);
+		idbMock.syncState.set(SYNC_STATE_KEY, { generatedAt: 10 });
+		await expect(store.getMetadata([entry.id])).resolves.toEqual({
+			metadata: [entry],
+		});
 	});
 });

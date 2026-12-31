@@ -52,8 +52,7 @@ vi.mock("./hooks/use-media-modal-base-data", () => ({
 		},
 		resolvedMetadata: null,
 		providerRequestTitle: "Linked MAL entry",
-		providerPayloadTitle: undefined,
-		fallbackLookupTitle: undefined,
+		hasTitle: false,
 		statusMetadata: null,
 		statusReady: true,
 		statusTitle: undefined,
@@ -87,28 +86,16 @@ vi.mock("./hooks/use-mapping-actions", () => ({
 vi.mock("./sonarr/sonarr-setup-form", () => ({
 	useSonarrSetupForm: vi.fn(() => ({
 		content: <div>sonarr setup</div>,
-		footerState: {
-			canSubmit: false,
-			isBusy: false,
-			isSubmitting: false,
-			submitLabel: "Add",
-			actionError: null,
-			isDirty: false,
-		},
+		isDirty: false,
+		footerState: {},
 	})),
 }));
 
 vi.mock("./radarr/radarr-setup-form", () => ({
 	useRadarrSetupForm: vi.fn(() => ({
 		content: <div>radarr setup</div>,
-		footerState: {
-			canSubmit: false,
-			isBusy: false,
-			isSubmitting: false,
-			submitLabel: "Add",
-			actionError: null,
-			isDirty: false,
-		},
+		isDirty: false,
+		footerState: {},
 	})),
 }));
 

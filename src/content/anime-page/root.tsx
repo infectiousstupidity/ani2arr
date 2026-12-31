@@ -28,7 +28,6 @@ import type { SeerrMediaType } from "@/providers/seerr/types";
 import { useAniListMetadataBatch } from "@/queries/anilist";
 import { useMappingIdentities, useSourceAniListIdMap } from "@/queries/mapping";
 import { usePublicOptions } from "@/queries/options";
-import { useA2aBroadcasts } from "@/queries/use-a2a-broadcasts";
 import type { PublicOptions } from "@/settings/types";
 import type { AnimeFormat } from "@/shared/types/anime-format";
 import { useKeyboardFocus } from "@/shared/hooks/use-keyboard-focus";
@@ -285,7 +284,7 @@ function SonarrAnimePageActions({
 			state={mediaAction.status.state}
 			errorSource={mediaAction.status.errorSource}
 			hasMapping={mediaAction.status.hasMapping}
-			canQuickAdd={providerTitle !== null && defaultForm !== null}
+			canQuickAdd={mediaAction.status.action === "quick-add"}
 			disabled={mediaAction.status.disabled}
 			openProvider={mediaAction.openProvider}
 			onPrimaryAction={mediaAction.runPrimaryAction}
@@ -332,7 +331,7 @@ function RadarrAnimePageActions({
 			state={mediaAction.status.state}
 			errorSource={mediaAction.status.errorSource}
 			hasMapping={mediaAction.status.hasMapping}
-			canQuickAdd={providerTitle !== null && defaultForm !== null}
+			canQuickAdd={mediaAction.status.action === "quick-add"}
 			disabled={mediaAction.status.disabled}
 			openProvider={mediaAction.openProvider}
 			onPrimaryAction={mediaAction.runPrimaryAction}
@@ -419,7 +418,6 @@ export function ContentRoot({
 	const [hostElement, setHostElement] = useState<HTMLDivElement | null>(null);
 	useTheme({ current: hostElement });
 	useKeyboardFocus(hostElement);
-	useA2aBroadcasts();
 
 	const mediaModal = useMediaModalState();
 	const publicOptionsQuery = usePublicOptions();

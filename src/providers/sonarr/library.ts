@@ -13,6 +13,7 @@ import {
 	type TtlCache,
 } from "@/shared/cache/ttl-cache";
 import { logError, normalizeError } from "@/shared/errors/error-utils";
+import { logger } from "@/shared/utils/logger";
 import type { TvdbId } from "../schemas";
 import type { ProviderCredentials } from "../types";
 import type { SonarrClient } from "./client";
@@ -42,7 +43,14 @@ export interface SonarrSeriesLibraryStatus {
 	libraryUnknownReason?: LibraryUnknownReason;
 }
 
+type SeriesCheck = {
+	scope: string;
+	id: TvdbId;
+	newer?: SonarrSeriesSnapshot | null;
+};
+
 export class SonarrLibrary {
+	private readonly pendingChecks = new Set<SeriesCheck>();
 	private readonly memoryCache = new Map<
 		string,
 		CacheHit<SonarrSeriesSnapshot[]>
@@ -52,6 +60,7 @@ export class SonarrLibrary {
 		string,
 		{
 			promise: Promise<SonarrSeriesSnapshot[]>;
+			priorChecks: Set<SeriesCheck>;
 			mutations: Map<TvdbId, SonarrSeriesSnapshot | null>;
 		}
 	>();
@@ -126,6 +135,9 @@ export class SonarrLibrary {
 		const cacheKey = `${CACHE_KEY}:${scope}`;
 		let changed = false;
 		const refresh = {
+			priorChecks: new Set(
+				[...this.pendingChecks].filter((check) => check.scope === scope),
+			),
 			mutations: new Map<TvdbId, SonarrSeriesSnapshot | null>(),
 			promise: Promise.resolve().then(async () => {
 				this.assertCurrent(generation, credentials);
@@ -163,6 +175,10 @@ export class SonarrLibrary {
 							generation,
 						);
 						this.assertCurrent(generation, credentials);
+						for (const check of refresh.priorChecks) {
+							check.newer =
+								snapshots.find((item) => item.tvdbId === check.id) ?? null;
+						}
 						changed =
 							written &&
 							JSON.stringify(cached?.value ?? []) !== JSON.stringify(snapshots);
@@ -246,50 +262,65 @@ export class SonarrLibrary {
 			}
 		}
 
-		let liveSeries: SonarrSeries | null;
-		try {
-			liveSeries = await this.client.findSeriesByTvdbId(tvdbId, credentials);
-		} catch (error) {
-			logError(normalizeError(error), `SonarrLibrary:check:${tvdbId}`);
-			return unknown;
-		}
-
-		if (!this.isCurrent(generation, credentials)) return unknown;
-		let lookupSeries: SonarrLookupSeries | null = null;
-		if (!liveSeries) {
-			try {
-				lookupSeries = await this.client.lookupSeriesByTvdbId(
-					tvdbId,
-					credentials,
-				);
-			} catch (error) {
-				logError(normalizeError(error), `SonarrLibrary:lookup:${tvdbId}`);
-			}
-		}
-
-		if (!this.isCurrent(generation, credentials)) return unknown;
-		try {
-			const changed = liveSeries
-				? await this.upsertSeriesSnapshot(
-						toSonarrSeriesSnapshot(liveSeries),
-						credentials,
-					)
-				: await this.removeSeriesSnapshot(tvdbId, credentials);
-			if (changed && this.isCurrent(generation, credentials)) {
-				await onCacheChanged?.();
-			}
-		} catch (error) {
-			logError(normalizeError(error), `SonarrLibrary:cache:${tvdbId}`);
-		}
-
-		if (!this.isCurrent(generation, credentials)) return unknown;
-		const series = liveSeries ?? lookupSeries;
-		return {
-			provider: "sonarr",
-			providerId: tvdbId,
-			isInLibrary: liveSeries !== null,
-			...(series ? { series } : {}),
+		const check: SeriesCheck = {
+			scope: getProviderConnectionScope(credentials),
+			id: tvdbId,
 		};
+		this.pendingChecks.add(check);
+		try {
+			let liveSeries: SonarrSeries | null;
+			try {
+				liveSeries = await this.client.findSeriesByTvdbId(tvdbId, credentials);
+			} catch (error) {
+				logError(normalizeError(error), `SonarrLibrary:check:${tvdbId}`);
+				return unknown;
+			}
+
+			if (!this.pendingChecks.has(check)) return unknown;
+			let lookupSeries: SonarrLookupSeries | null = null;
+			if (!liveSeries) {
+				try {
+					lookupSeries = await this.client.lookupSeriesByTvdbId(
+						tvdbId,
+						credentials,
+					);
+				} catch (error) {
+					logError(normalizeError(error), `SonarrLibrary:lookup:${tvdbId}`);
+				}
+			}
+
+			if (!this.pendingChecks.has(check)) return unknown;
+			const snapshot = liveSeries ? toSonarrSeriesSnapshot(liveSeries) : null;
+			try {
+				const changed = await this.mutateSnapshots(
+					credentials,
+					tvdbId,
+					snapshot,
+					check,
+				);
+				if (changed) {
+					await onCacheChanged?.();
+				}
+			} catch (error) {
+				logError(normalizeError(error), `SonarrLibrary:cache:${tvdbId}`);
+			}
+
+			if (
+				!this.pendingChecks.has(check) ||
+				(check.newer !== undefined &&
+					JSON.stringify(check.newer) !== JSON.stringify(snapshot))
+			)
+				return unknown;
+			const series = liveSeries ?? lookupSeries;
+			return {
+				provider: "sonarr",
+				providerId: tvdbId,
+				isInLibrary: liveSeries !== null,
+				...(series ? { series } : {}),
+			};
+		} finally {
+			this.pendingChecks.delete(check);
+		}
 	}
 
 	public upsertSeriesSnapshot(
@@ -299,16 +330,9 @@ export class SonarrLibrary {
 		return this.mutateSnapshots(credentials, snapshot.tvdbId, snapshot);
 	}
 
-	public removeSeriesSnapshot(
-		tvdbId: TvdbId,
-		credentials: ProviderCredentials,
-	): Promise<boolean> {
-		return this.mutateSnapshots(credentials, tvdbId, null);
-	}
-
-	public captureCacheGuard(): () => boolean {
+	public captureCacheGuard(): (credentials: ProviderCredentials) => boolean {
 		const generation = this.cacheGeneration;
-		return () => generation === this.cacheGeneration;
+		return (credentials) => this.isCurrent(generation, credentials);
 	}
 
 	public async clearSeriesSnapshotCache(
@@ -320,6 +344,7 @@ export class SonarrLibrary {
 		if (nextCredentials !== undefined || !this.clearPromise) {
 			this.cacheGeneration += 1;
 		}
+		this.pendingChecks.clear();
 		if (this.clearPromise) return this.clearPromise;
 		this.memoryCache.clear();
 		this.refreshes.clear();
@@ -339,16 +364,37 @@ export class SonarrLibrary {
 		credentials: ProviderCredentials,
 		id: TvdbId,
 		snapshot: SonarrSeriesSnapshot | null,
+		check?: SeriesCheck,
 	): Promise<boolean> {
 		const generation = this.cacheGeneration;
 		if (!this.isCurrent(generation, credentials)) return false;
+		const scope = getProviderConnectionScope(credentials);
+		// Concurrent reads can still use a matching result. An explicit write
+		// invalidates every older check for this title.
+		if (check?.newer !== undefined) return false;
+		for (const pending of this.pendingChecks) {
+			if (pending === check) break;
+			if (pending.scope !== scope || pending.id !== id) continue;
+			if (check) pending.newer = snapshot;
+			else this.pendingChecks.delete(pending);
+		}
+
 		if (this.clearPromise) await this.clearPromise;
 		if (!this.isCurrent(generation, credentials)) return false;
 
-		const scope = getProviderConnectionScope(credentials);
 		const cacheKey = `${CACHE_KEY}:${scope}`;
 		const changed = await this.cacheQueue.run(scope, async () => {
 			if (!this.isCurrent(generation, credentials)) return false;
+			if (
+				check &&
+				(!this.pendingChecks.has(check) || check.newer !== undefined)
+			)
+				return false;
+			// Correct pending downloads even without a cached library.
+			const refresh = this.refreshes.get(scope);
+			if (refresh && (!check || !refresh.priorChecks.has(check)))
+				refresh.mutations.set(id, snapshot);
+
 			const cached =
 				this.getUnexpiredMemory(scope) ?? (await this.cache.read(cacheKey));
 			if (!cached || !this.isCurrent(generation, credentials)) return false;
@@ -364,18 +410,21 @@ export class SonarrLibrary {
 				next = current.filter((item) => item.tvdbId !== id);
 			}
 
-			if (next) {
-				const written = await this.writeSnapshots(
-					scope,
-					next,
-					CACHE_TTL.normal,
-					generation,
-				);
-				if (!written || !this.isCurrent(generation, credentials)) return false;
+			if (!next) return false;
+			// Keep a confirmed correction even if persistence fails. A single
+			// title cannot extend the lifetime of the entire library.
+			this.memoryCache.set(scope, { ...cached, value: next });
+			const now = Date.now();
+			try {
+				await this.cache.write(cacheKey, next, {
+					staleMs: Math.max(0, cached.staleAt - now),
+					hardMs: Math.max(0, cached.expiresAt - now),
+					...(cached.meta ? { meta: cached.meta } : {}),
+				});
+			} catch {
+				logger.warn("Could not persist the Sonarr library correction.");
 			}
-			// Even a no-op against the cache may contradict the in-flight response.
-			this.refreshes.get(scope)?.mutations.set(id, snapshot);
-			return next !== undefined;
+			return true;
 		});
 		return changed && this.isCurrent(generation, credentials);
 	}

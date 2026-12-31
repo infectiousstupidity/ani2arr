@@ -7,7 +7,6 @@ import type { SonarrFormState } from "@/providers/sonarr/form-state";
 import { useAddSeries, useSeriesStatus } from "@/queries/sonarr";
 import {
 	buildMediaActionStatusQuery,
-	quickAddArrMedia,
 	type MediaAction,
 	type MediaActionInputBase,
 	useMediaAction,
@@ -25,7 +24,7 @@ export function useSonarrMediaAction(
 		statusQuery.options,
 	);
 	const addSeries = useAddSeries();
-	const mapping = seriesStatus.data?.mapping;
+	const { mapping, connectionRevision } = seriesStatus.data ?? {};
 	const tvdbId = parseTvdbIdOrNull(
 		mapping?.kind === "mapped" ? mapping.providerId : undefined,
 	);
@@ -34,17 +33,25 @@ export function useSonarrMediaAction(
 		...input,
 		provider: "sonarr",
 		statusQuery: seriesStatus,
-		addMutation: addSeries,
-		hasProviderId: tvdbId !== null || addSeries.data?.tvdbId != null,
+		addStatus:
+			addSeries.variables?.tvdbId === tvdbId &&
+			addSeries.variables.connectionRevision === connectionRevision
+				? addSeries.status
+				: "idle",
+		hasProviderId: tvdbId !== null,
 		providerRouteSlug: getProviderRouteSlug(
 			"sonarr",
-			seriesStatus.data?.series ?? addSeries.data ?? null,
+			seriesStatus.data?.series ?? null,
 		),
 		runQuickAdd: () => {
-			if (tvdbId !== null)
-				quickAddArrMedia(input, (details) =>
-					addSeries.mutate({ ...details, tvdbId }),
-				);
+			if (tvdbId !== null && connectionRevision && input.defaultForm) {
+				addSeries.mutate({
+					source: input.source,
+					tvdbId,
+					connectionRevision,
+					form: input.defaultForm,
+				});
+			}
 		},
 	});
 }

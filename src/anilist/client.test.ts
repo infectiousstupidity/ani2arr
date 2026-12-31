@@ -37,20 +37,22 @@ describe("AniList client", () => {
 			),
 		);
 
-		await expect(fetchAniListMedia(parseAniListId(301))).rejects.toThrow(
-			"AniList GraphQL Error: AniList exploded",
-		);
+		await expect(fetchAniListMedia(parseAniListId(301))).rejects.toMatchObject({
+			message: "AniList GraphQL Error: AniList exploded",
+			status: 500,
+		});
 	});
 
-	it("maps rate-limit responses with retry delay", async () => {
+	it("respects Retry-After on GraphQL rate limits returned with HTTP 200", async () => {
 		vi.stubGlobal(
 			"fetch",
 			vi.fn(async () =>
-				response(null, {
-					ok: false,
-					status: 429,
-					headers: new Headers({ "Retry-After": "2" }),
-				}),
+				response(
+					{ errors: [{ status: 429, message: "Rate limited" }] },
+					{
+						headers: new Headers({ "Retry-After": "2" }),
+					},
+				),
 			),
 		);
 

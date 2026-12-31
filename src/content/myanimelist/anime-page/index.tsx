@@ -114,6 +114,7 @@ async function mountAnimePageUI({
 }
 
 export const main = createContentEntrypointShell({
+	queryClient,
 	isEligible: isAnimePageShellEligible,
 	mount: mountAnimePageUI,
 	remove: removeAnimeUI,

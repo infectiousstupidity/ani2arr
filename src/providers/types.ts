@@ -6,6 +6,8 @@ import type { ProviderQualityProfileId, ProviderTagId } from "./schemas";
 export const PROVIDERS = ["sonarr", "radarr"] as const;
 export type Provider = (typeof PROVIDERS)[number];
 
+export type ProviderWriteGuard = () => void | Promise<void>;
+
 export interface ProviderCredentials {
 	url: string;
 	apiKey: string;

@@ -1,6 +1,7 @@
 /** Shared media-action hook for provider-neutral action state, URLs, and commands. */
 // src/features/media-action/use-media-action.ts
 
+import type { MutationStatus } from "@tanstack/react-query";
 import type { AniListMediaHint } from "@/anilist/types";
 import type { SourceIdentity } from "@/mapping/source-identity";
 import type { MappingResult } from "@/mapping/types";
@@ -39,41 +40,35 @@ interface MediaActionStatusOptions {
 }
 
 interface MediaActionStatusData {
+	connectionRevision?: string;
 	mapping: MappingResult;
 	isInLibrary: boolean | null;
 }
 
 interface MediaActionStatusQuery {
-	isLoading: boolean;
+	isPlaceholderData: boolean;
 	fetchStatus: "fetching" | "paused" | "idle";
 	data: MediaActionStatusData | undefined;
 	isError: boolean;
 	refetch(options: { throwOnError: false }): Promise<unknown>;
 }
 
-interface MediaActionMutationState {
-	data: unknown;
-	isPending: boolean;
-	isError: boolean;
-	isSuccess: boolean;
-	reset(): void;
-}
-
 type UseMediaActionInput<TForm> = MediaActionInputBase<TForm> & {
 	provider: Provider;
 	statusQuery: MediaActionStatusQuery;
-	addMutation: MediaActionMutationState;
+	addStatus: MutationStatus;
 	hasProviderId: boolean;
 	providerRouteSlug: string | null;
 	runQuickAdd(): void;
 };
 
-function isQueryChecking(input: {
-	isLoading: boolean;
-	fetchStatus: "fetching" | "paused" | "idle";
-	data: unknown;
-}): boolean {
-	return input.isLoading || (input.fetchStatus === "fetching" && !input.data);
+type ArrDefaults = {
+	qualityProfileId?: number | undefined;
+	rootFolderPath?: string | undefined;
+};
+
+export function isArrAddReady(form: ArrDefaults | null): boolean {
+	return Boolean(form?.qualityProfileId && form.rootFolderPath?.trim());
 }
 
 function shouldEnableStatus(input: MediaActionInputBase<unknown>): boolean {
@@ -107,53 +102,36 @@ export function buildMediaActionStatusQuery(
 	return { payload, options };
 }
 
-export function quickAddArrMedia<TForm>(
-	input: MediaActionInputBase<TForm>,
-	add: (details: {
-		source: SourceIdentity;
-		title: string;
-		primaryTitleHint: string;
-		metadata: AniListMediaHint | null;
-		form: TForm;
-	}) => void,
-): void {
-	if (input.providerTitle === null || input.defaultForm === null) return;
-	add({
-		source: input.source,
-		title: input.providerTitle,
-		primaryTitleHint: input.providerTitle,
-		metadata: input.metadata,
-		form: { ...input.defaultForm },
-	});
-}
-
-export function useMediaAction<TForm>(
+export function useMediaAction<TForm extends ArrDefaults>(
 	input: UseMediaActionInput<TForm>,
 ): MediaAction {
 	const mapping = input.statusQuery.data?.mapping;
+	const waitingForTarget =
+		input.statusBlocked === true || input.statusQuery.isPlaceholderData;
 	const status = getMediaActionStatus({
 		isConfigured: input.isConfigured,
-		isChecking:
-			input.statusBlocked === true || isQueryChecking(input.statusQuery),
-		isAdding: input.addMutation.isPending,
-		hasAddError: input.addMutation.isError,
+		isChecking: waitingForTarget || input.statusQuery.fetchStatus !== "idle",
+		isAdding: input.addStatus === "pending",
+		hasAddError: input.addStatus === "error",
 		hasStatusError: input.statusQuery.isError,
-		addSucceeded: input.addMutation.isSuccess,
 		mapping,
 		isInLibrary: input.statusQuery.data?.isInLibrary ?? null,
 		hasProviderId: input.hasProviderId,
-		canQuickAdd: input.providerTitle !== null && input.defaultForm !== null,
+		canQuickAdd:
+			input.addStatus === "idle" &&
+			input.providerTitle !== null &&
+			isArrAddReady(input.defaultForm) &&
+			input.statusQuery.data?.connectionRevision !== undefined,
 	});
 	const searchTerm =
 		mapping?.kind === "mapped"
 			? (mapping.matchedTitle ?? input.displayTitle)
 			: input.displayTitle;
 	const providerOpenTarget =
-		status.state === "unconfigured"
+		!input.isConfigured || waitingForTarget
 			? null
 			: getProviderOpenTarget({
-					isInLibrary:
-						status.state === "in-library" && input.providerRouteSlug !== null,
+					isInLibrary: input.statusQuery.data?.isInLibrary === true,
 					providerRouteSlug: input.providerRouteSlug,
 					searchTerm,
 				});
@@ -185,11 +163,6 @@ export function useMediaAction<TForm>(
 					void input.statusQuery
 						.refetch({ throwOnError: false })
 						.catch(() => {});
-					return;
-				}
-				case "retry-add": {
-					input.addMutation.reset();
-					input.runQuickAdd();
 					return;
 				}
 				case "quick-add": {

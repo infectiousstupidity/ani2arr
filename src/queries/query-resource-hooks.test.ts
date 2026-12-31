@@ -123,7 +123,7 @@ it("sends a targeted options update and refreshes from the persisted snapshot", 
 });
 
 describe("normalized query resource hooks", () => {
-	it("uses one normalized Sonarr status resource and adds controls only to RPC", async () => {
+	it("keeps live verification separate from a card's pending status read", async () => {
 		const input: StatusInput = {
 			source: { source: "mal", id: mal(5114) },
 			title: "\tFullmetal\n Alchemist\t",
@@ -135,6 +135,12 @@ describe("normalized query resource hooks", () => {
 			},
 		};
 		const resource = normalizeSonarrStatusRequest(input);
+		useSeriesStatus(input);
+		const card = capturedQuery();
+		useSeriesStatus(input, { force_verify: true });
+		const modal = capturedQuery();
+		expect(modal.queryKey).not.toEqual(card.queryKey);
+		expect(modal.placeholderData({ isInLibrary: false }, card)).toBeUndefined();
 
 		useSeriesStatus(input, {
 			force_verify: true,
@@ -142,9 +148,7 @@ describe("normalized query resource hooks", () => {
 		});
 
 		const query = capturedQuery();
-		expect(query.queryKey).toEqual(
-			queryKeys.providerMediaStatus("sonarr", resource),
-		);
+		expect(query.queryKey).toEqual(modal.queryKey);
 		expect(query.staleTime).toBe(0);
 		expect(query.refetchOnMount).toBe("always");
 

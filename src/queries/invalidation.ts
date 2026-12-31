@@ -18,11 +18,13 @@ export const bulkPreviewRoot = [...queryKeys.mappingRoot(), "bulk"] as const;
 function invalidateSupersededReads(
 	queryClient: QueryClient,
 	queryKey: QueryKey,
+	predicate?: (query: { queryKey: QueryKey }) => boolean,
 ): Promise<void> {
 	// Invalidation alone can reuse a pending first fetch. Cancel synchronously
 	// before starting the refetch, including for queries without observers.
-	void queryClient.cancelQueries({ queryKey });
-	return queryClient.invalidateQueries({ queryKey });
+	const filters = predicate ? { queryKey, predicate } : { queryKey };
+	void queryClient.cancelQueries(filters);
+	return queryClient.invalidateQueries(filters);
 }
 
 export function invalidateAfterMappingsRevision(
@@ -76,39 +78,40 @@ function invalidateAfterScopedMappingsRevision(
 	const isAffectedSourceKey = (value: unknown): boolean =>
 		typeof value === "string" &&
 		(changedKeys.has(value) || !value.startsWith("anilist:"));
-	const sourceKeyAt =
-		(index: number) =>
-		({ queryKey }: { queryKey: QueryKey }): boolean =>
-			isAffectedSourceKey(queryKey[index]);
-
-	for (const id of anilistIds) {
-		queryClient.invalidateQueries({ queryKey: queryKeys.mappingIdentity(id) });
-	}
-	queryClient.invalidateQueries({ queryKey: queryKeys.mappings() });
+	const changedIds = new Set(anilistIds);
+	invalidateSupersededReads(
+		queryClient,
+		queryKeys.mappingIdentitiesRoot(),
+		({ queryKey }) => changedIds.has(queryKey[3] as AniListId),
+	);
+	invalidateSupersededReads(queryClient, queryKeys.mappings());
 	// Inspections can include other titles linked to the same Arr target.
 	invalidateSupersededReads(queryClient, queryKeys.mappingInspectionRoot());
-	queryClient.invalidateQueries({
-		queryKey: queryKeys.seerrTargetsRoot(),
-		predicate: ({ queryKey }) => {
+	invalidateSupersededReads(
+		queryClient,
+		queryKeys.seerrTargetsRoot(),
+		({ queryKey }) => {
 			const request = queryKey[4] as { source?: SourceIdentity } | undefined;
 			return (
 				request?.source !== undefined &&
 				isAffectedSourceKey(sourceIdentityKey(request.source))
 			);
 		},
-	});
+	);
 	invalidateSupersededReads(
 		queryClient,
 		queryKeys.seerrLinkedAniListEntriesRoot(),
 	);
 	for (const provider of PROVIDERS) {
-		queryClient.invalidateQueries({
-			queryKey: queryKeys.providerMediaStatusRoot(provider),
-			predicate: sourceKeyAt(4),
-		});
-		queryClient.invalidateQueries({
-			queryKey: queryKeys.providerLookupRoot(provider),
-		});
+		invalidateSupersededReads(
+			queryClient,
+			queryKeys.providerMediaStatusRoot(provider),
+			({ queryKey }) => isAffectedSourceKey(queryKey[4]),
+		);
+		invalidateSupersededReads(
+			queryClient,
+			queryKeys.providerLookupRoot(provider),
+		);
 	}
 }
 
@@ -116,13 +119,15 @@ export function invalidateAfterProviderLibraryChange(
 	queryClient: QueryClient,
 	provider: Provider,
 ): void {
-	queryClient.invalidateQueries({
-		queryKey: queryKeys.providerMediaStatusRoot(provider),
-	});
-	queryClient.invalidateQueries({
-		queryKey: queryKeys.providerLookupRoot(provider),
-	});
-	queryClient.invalidateQueries({ queryKey: queryKeys.mappings() });
+	invalidateSupersededReads(
+		queryClient,
+		queryKeys.providerMediaStatusRoot(provider),
+	);
+	invalidateSupersededReads(
+		queryClient,
+		queryKeys.providerLookupRoot(provider),
+	);
+	invalidateSupersededReads(queryClient, queryKeys.mappings());
 }
 
 export function invalidateAfterSeerrRequest(
@@ -144,12 +149,14 @@ export function invalidateAfterProviderMediaChange(
 	queryClient: QueryClient,
 	input: { provider: Provider; source: SourceIdentity },
 ): void {
-	queryClient.invalidateQueries({
-		queryKey: queryKeys.providerMediaStatusItem(input.provider, input.source),
-	});
-	queryClient.invalidateQueries({
-		queryKey: queryKeys.mappingInspectionItem(input.provider, input.source),
-	});
+	invalidateSupersededReads(
+		queryClient,
+		queryKeys.providerMediaStatusItem(input.provider, input.source),
+	);
+	invalidateSupersededReads(
+		queryClient,
+		queryKeys.mappingInspectionItem(input.provider, input.source),
+	);
 }
 
 export function resetAfterProviderConnectionChange(

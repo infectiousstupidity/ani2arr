@@ -3,14 +3,17 @@
 // src/features/media-modal/sonarr/sonarr-setup-form.tsx
 
 import { useState, type SubmitEvent } from "react";
-import type { ProviderFormResources } from "@/providers/types";
 import {
-	normalizeSonarrFormState,
-	type SonarrFormState,
-} from "@/providers/sonarr/form-state";
+	getSetupError,
+	hasAddChoices,
+	isSetupBlocked,
+	type ProviderSetupForm,
+	type ProviderSetupProps,
+} from "../setup/provider-setup";
+import type { ProviderFormResources } from "@/providers/types";
+import type { SonarrFormState } from "@/providers/sonarr/form-state";
 import type { SonarrEditMonitoringAction } from "@/providers/sonarr/schemas";
 import { useAddSeries, useUpdateSeries } from "@/queries/sonarr";
-import { normalizeError } from "@/shared/errors/error-utils";
 import {
 	buildAddPathPreview,
 	buildEditPathPreview,
@@ -24,45 +27,13 @@ import {
 	getSonarrSetupStatusNotice,
 	type SonarrSetupTarget,
 } from "./sonarr-setup-values";
-import type { AniListMediaHint } from "@/anilist/types";
-import type { SourceIdentity } from "@/mapping/source-identity";
 
 type SonarrDraftState = {
 	targetKey: string | null;
+	baselinePath: string;
 	baselineValues: SonarrFormState;
 	values: SonarrFormState;
-	baselineMonitoringAction: SonarrEditMonitoringAction;
 	monitoringAction: SonarrEditMonitoringAction;
-};
-
-type SonarrSetupFooterState = {
-	canSubmit: boolean;
-	isBusy: boolean;
-	isDirty: boolean;
-	isSubmitting: boolean;
-	submitLabel: string;
-	actionError: string | null;
-};
-
-type SonarrSetupFormProps = {
-	formId: string;
-	source: SourceIdentity;
-	target: SonarrSetupTarget | null;
-	providerPayloadTitle?: string | undefined;
-	fallbackLookupTitle?: string | undefined;
-	resolvedMetadata: AniListMediaHint | null;
-	isConfigured: boolean;
-	formResources: ProviderFormResources | null;
-	portalContainer: HTMLElement | ShadowRoot | null;
-	targetLoading: boolean;
-	verificationFailed: boolean;
-	verificationSettled: boolean;
-	onClose: () => void;
-};
-
-type SonarrSetupFormResult = {
-	content: React.JSX.Element;
-	footerState: SonarrSetupFooterState;
 };
 
 type SonarrSetupFieldsInput = {
@@ -72,7 +43,6 @@ type SonarrSetupFieldsInput = {
 	pathPreview: ProviderRootFolderPathPreview | null;
 	currentDraft: SonarrFormState;
 	monitoringAction: SonarrEditMonitoringAction;
-	isBusy: boolean;
 	setupMutationsBlocked: boolean;
 	portalContainer: HTMLElement | ShadowRoot | null;
 	onFieldChange: <K extends keyof SonarrFormState>(
@@ -88,32 +58,18 @@ function getHeaderDescription(mode: "add" | "edit"): string {
 		: "Choose the root folder and monitoring settings for this series.";
 }
 
-function getInitialValues(target: SonarrSetupTarget | null): SonarrFormState {
-	return normalizeSonarrFormState(target?.initialFormValues);
-}
-
-function canSubmitSetupForm(
-	mode: "add" | "edit",
-	isDirty: boolean,
-	setupUnavailable: boolean,
-	setupMutationsBlocked: boolean,
-): boolean {
-	if (setupUnavailable || setupMutationsBlocked) return false;
-
-	return mode === "add" || isDirty;
-}
-
-function getPathPreview(input: {
-	currentDraft: SonarrFormState;
-	target: SonarrSetupTarget | null;
-}): ProviderRootFolderPathPreview | null {
-	const { currentDraft, target } = input;
+function getPathPreview(
+	target: SonarrSetupTarget | null,
+	draft: SonarrDraftState,
+): ProviderRootFolderPathPreview | null {
 	if (target === null) return null;
-
-	const selectedRootFolderPath = currentDraft.rootFolderPath ?? null;
+	const selectedRootFolderPath = draft.values.rootFolderPath ?? null;
 	if (target.mode === "edit") {
 		return buildEditPathPreview({
-			selectedRootFolderPath,
+			selectedRootFolderPath:
+				selectedRootFolderPath === draft.baselineValues.rootFolderPath
+					? null
+					: selectedRootFolderPath,
 			existingMedia: target.series,
 		});
 	}
@@ -134,7 +90,6 @@ function renderSonarrSetupFields(
 		pathPreview,
 		currentDraft,
 		monitoringAction,
-		isBusy,
 		setupMutationsBlocked,
 		portalContainer,
 		onFieldChange,
@@ -158,7 +113,7 @@ function renderSonarrSetupFields(
 				monitoringAction={monitoringAction}
 				onChange={onFieldChange}
 				onMonitoringActionChange={onMonitoringActionChange}
-				disabled={isBusy || setupMutationsBlocked}
+				disabled={setupMutationsBlocked}
 				portalContainer={portalContainer}
 				formResources={formResources}
 				pathPreview={pathPreview}
@@ -170,7 +125,7 @@ function renderSonarrSetupFields(
 		<SonarrAddOptionsFields
 			values={currentDraft}
 			onChange={onFieldChange}
-			disabled={isBusy || setupMutationsBlocked}
+			disabled={setupMutationsBlocked}
 			portalContainer={portalContainer}
 			formResources={formResources}
 			pathPreview={pathPreview}
@@ -179,81 +134,70 @@ function renderSonarrSetupFields(
 }
 
 export function useSonarrSetupForm(
-	props: SonarrSetupFormProps,
-): SonarrSetupFormResult {
+	props: ProviderSetupProps & { target: SonarrSetupTarget | null },
+): ProviderSetupForm {
 	const {
 		formId,
+		connectionRevision,
+		formResourcesFailed,
 		source,
 		target,
-		providerPayloadTitle,
-		fallbackLookupTitle,
-		resolvedMetadata,
 		isConfigured,
 		formResources,
 		portalContainer,
 		targetLoading,
 		verificationFailed,
-		verificationSettled,
 		onClose,
 	} = props;
 	const addSeries = useAddSeries();
 	const updateSeries = useUpdateSeries();
-	const targetKey = target?.key ?? null;
-	const initialValues = getInitialValues(target);
-	const initialMonitoringAction = target?.initialMonitoringAction ?? "noChange";
+	const targetKey = target
+		? `${connectionRevision}:${target.key}:${target.tvdbId}`
+		: null;
+	const initialValues: SonarrFormState = target?.initialFormValues ?? {
+		freeformTags: [],
+	};
 	const initialDraft = {
 		targetKey,
+		baselinePath: target?.mode === "edit" ? target.series.path : "",
 		baselineValues: initialValues,
 		values: initialValues,
-		baselineMonitoringAction: initialMonitoringAction,
-		monitoringAction: initialMonitoringAction,
+		monitoringAction: "noChange",
 	} satisfies SonarrDraftState;
-	const [draftState, setDraftState] = useState<SonarrDraftState>(
-		() => initialDraft,
-	);
-	const [actionError, setActionError] = useState<string | null>(null);
+	const [draftState, setDraftState] = useState<SonarrDraftState | null>(null);
 	const activeDraft =
-		draftState.targetKey === targetKey ? draftState : initialDraft;
+		draftState?.targetKey === targetKey ? draftState : initialDraft;
 	const currentDraft = activeDraft.values;
 	const monitoringAction = activeDraft.monitoringAction;
 	const isDirty = isSonarrSetupDraftDirty({
 		baselineValues: activeDraft.baselineValues,
 		values: currentDraft,
-		baselineMonitoringAction: activeDraft.baselineMonitoringAction,
 		monitoringAction,
 	});
 	const mode = target?.mode ?? "add";
-	const pathPreview = getPathPreview({ currentDraft, target });
+	const pathPreview = getPathPreview(target, activeDraft);
 	const isSubmitting = addSeries.isPending || updateSeries.isPending;
-	const setupMutationsBlocked =
-		target === null ||
-		providerPayloadTitle === undefined ||
-		!verificationSettled ||
-		verificationFailed;
-	const setupUnavailable = pathPreview === null;
-	const isBusy = isSubmitting;
-	const canSubmit = canSubmitSetupForm(
-		mode,
-		isDirty,
-		setupUnavailable,
-		setupMutationsBlocked,
-	);
+	const setupMutationsBlocked = isSubmitting || isSetupBlocked(props);
+	const canSubmit =
+		target !== null &&
+		!setupMutationsBlocked &&
+		(mode === "add" ? hasAddChoices(currentDraft, formResources) : isDirty);
+	const mutation = mode === "edit" ? updateSeries : addSeries;
 
 	const footerState = {
+		formId,
 		canSubmit,
-		isBusy,
-		isDirty,
 		isSubmitting,
 		submitLabel: mode === "edit" ? "Save changes" : "Add series",
-		actionError,
-	} satisfies SonarrSetupFooterState;
+		actionError: getSetupError(mutation, connectionRevision, target?.tvdbId),
+	};
 
 	const onFieldChange = <K extends keyof SonarrFormState>(
 		field: K,
 		value: SonarrFormState[K],
 	): void => {
 		setDraftState((state) => {
-			const draft = state.targetKey === targetKey ? state : initialDraft;
+			const draft = state?.targetKey === targetKey ? state : initialDraft;
 
 			return {
 				...draft,
@@ -265,7 +209,7 @@ export function useSonarrSetupForm(
 		value: SonarrEditMonitoringAction,
 	): void => {
 		setDraftState((state) => {
-			const draft = state.targetKey === targetKey ? state : initialDraft;
+			const draft = state?.targetKey === targetKey ? state : initialDraft;
 
 			return {
 				...draft,
@@ -273,43 +217,36 @@ export function useSonarrSetupForm(
 			};
 		});
 	};
-	const handleSubmit = async (
-		event: SubmitEvent<HTMLFormElement>,
-	): Promise<void> => {
+	const handleSubmit = (event: SubmitEvent<HTMLFormElement>): void => {
 		event.preventDefault();
 		if (!event.isTrusted) return;
 
-		if (!canSubmit || target === null || providerPayloadTitle === undefined) {
+		if (!canSubmit || target === null || !connectionRevision) {
 			return;
 		}
 
 		const payload = {
 			source,
-			title: providerPayloadTitle,
+			connectionRevision,
+			tvdbId: target.tvdbId,
 			form: currentDraft,
-			...(fallbackLookupTitle === undefined
-				? {}
-				: { primaryTitleHint: fallbackLookupTitle }),
-			...(resolvedMetadata === null ? {} : { metadata: resolvedMetadata }),
 		};
 
-		setActionError(null);
-
-		try {
-			await (target.mode === "edit"
-				? updateSeries.mutateAsync({
-						...payload,
-						tvdbId: target.tvdbId,
-						monitoringAction,
-					})
-				: addSeries.mutateAsync({
-						...payload,
-						tvdbId: target.tvdbId,
-					}));
-
-			onClose();
-		} catch (error) {
-			setActionError(normalizeError(error).userMessage);
+		if (target.mode === "edit") {
+			updateSeries.mutate(
+				{
+					...payload,
+					baseline: {
+						...activeDraft.baselineValues,
+						id: target.series.id,
+						path: activeDraft.baselinePath,
+					},
+					monitoringAction,
+				},
+				{ onSuccess: onClose },
+			);
+		} else {
+			addSeries.mutate(payload, { onSuccess: onClose });
 		}
 	};
 	const statusNotice = getSonarrSetupStatusNotice({
@@ -322,7 +259,6 @@ export function useSonarrSetupForm(
 		pathPreview,
 		currentDraft,
 		monitoringAction,
-		isBusy,
 		setupMutationsBlocked,
 		portalContainer,
 		onFieldChange,
@@ -333,6 +269,7 @@ export function useSonarrSetupForm(
 			providerName="Sonarr"
 			isConfigured={isConfigured}
 			hasFormResources={targetLoading || !!formResources}
+			formResourcesFailed={formResourcesFailed}
 			statusNotice={statusNotice}
 			headerDescription={getHeaderDescription(mode)}
 		>
@@ -340,20 +277,21 @@ export function useSonarrSetupForm(
 		</BaseProviderSetupPanel>
 	);
 
-	if (setupUnavailable) {
-		return { content: panel, footerState };
+	if (!pathPreview) {
+		return { content: panel, isDirty, footerState };
 	}
 
 	return {
 		content: (
 			<form
 				id={formId}
-				onSubmit={(event) => void handleSubmit(event)}
+				onSubmit={handleSubmit}
 				className="min-w-0 md:h-full md:min-h-0"
 			>
 				{panel}
 			</form>
 		),
+		isDirty,
 		footerState,
 	};
 }

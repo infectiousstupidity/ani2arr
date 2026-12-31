@@ -125,10 +125,9 @@ export function SonarrModal({
 			getSonarrSetupTarget({
 				identityKey,
 				status: rawStatus,
-				targetTitle: base.providerRequestTitle,
 				storedDefaults,
 			}),
-		[identityKey, base.providerRequestTitle, rawStatus, storedDefaults],
+		[identityKey, rawStatus, storedDefaults],
 	);
 	const setupTargetLoading =
 		isConfigured && setupTarget === null && !verificationSettled;
@@ -136,15 +135,15 @@ export function SonarrModal({
 		formId: SETUP_FORM_ID,
 		source,
 		target: setupTarget,
-		providerPayloadTitle: base.providerPayloadTitle,
-		fallbackLookupTitle: base.fallbackLookupTitle,
-		resolvedMetadata: base.resolvedMetadata,
+		hasTitle: base.hasTitle,
 		isConfigured,
 		formResources: formResources.data ?? null,
+		formResourcesFailed: formResources.isError,
+		connectionRevision: rawStatus?.connectionRevision,
 		portalContainer: contentContainer,
 		targetLoading: setupTargetLoading,
 		verificationFailed,
-		verificationSettled,
+		verificationSettled: verificationSettled && status.fetchStatus === "idle",
 		onClose,
 	});
 
@@ -163,7 +162,6 @@ export function SonarrModal({
 			verificationSettled={verificationSettled}
 			canShowSetup={canShowSonarrSetup({ isConfigured, status: rawStatus })}
 			setupTargetLoading={setupTargetLoading}
-			setupFormId={SETUP_FORM_ID}
 			setupForm={setupForm}
 			MappingPanel={SonarrMappingPanel}
 		/>

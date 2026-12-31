@@ -79,6 +79,7 @@ vi.mock("idb", () => {
 				stores[store].get(key),
 			transaction: () => ({
 				objectStore: (store: keyof typeof stores) => ({
+					get: async (key: IDBValidKey) => stores[store].get(key),
 					put: async (value: unknown, key: IDBValidKey) =>
 						stores[store].set(key, value),
 					clear: async () => stores[store].clear(),

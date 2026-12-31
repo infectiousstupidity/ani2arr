@@ -54,35 +54,33 @@ export type StatusInput = {
 };
 
 export type AddSonarrInput = {
+	connectionRevision: string;
 	source: SourceIdentity;
 	tvdbId: TvdbId;
-	title: string;
-	primaryTitleHint?: string;
-	metadata?: AniListMediaHint | null;
 	form: SonarrFormState;
 };
 
 export type UpdateSonarrInput = {
+	connectionRevision: string;
+	baseline: SonarrFormState & Pick<SonarrSeries, "id" | "path">;
 	source: SourceIdentity;
 	tvdbId: TvdbId;
-	title: string;
 	form: SonarrFormState;
 	monitoringAction?: SonarrEditMonitoringAction;
 };
 
 export type AddRadarrInput = {
+	connectionRevision: string;
 	source: SourceIdentity;
 	tmdbId: TmdbId;
-	title: string;
-	primaryTitleHint?: string;
-	metadata?: AniListMediaHint | null;
 	form: RadarrFormState;
 };
 
 export type UpdateRadarrInput = {
+	connectionRevision: string;
+	baseline: RadarrFormState & Pick<RadarrMovie, "id" | "path">;
 	source: SourceIdentity;
 	tmdbId: TmdbId;
-	title: string;
 	form: RadarrFormState;
 };
 
@@ -256,6 +254,7 @@ export type GetProviderFormResourcesInput = {
 };
 
 interface ProviderStatusResponseBase {
+	connectionRevision?: string;
 	mapping: MappingResult;
 	isInLibrary: boolean | null;
 }

@@ -21,6 +21,7 @@ export interface ProviderRootFolderPathPreview {
 	selectedPreviewPath?: string | null | undefined;
 	folderName?: string | null | undefined;
 	willMove?: boolean | undefined;
+	generatedFolder?: boolean;
 	getRootFolderDisplayPath?: ((rootFolderPath: string) => string) | undefined;
 }
 
@@ -160,7 +161,9 @@ function RootFolderHelperText(props: {
 					className="text-xs text-text-secondary"
 					title={previewPath ?? undefined}
 				>
-					This item will move to the displayed path when you save.
+					{pathPreview?.generatedFolder
+						? "Sonarr will choose the series folder under this root when you save."
+						: "This item will move to the displayed path when you save."}
 				</p>
 			</div>
 		);

@@ -13,6 +13,7 @@ import {
 	type TtlCache,
 } from "@/shared/cache/ttl-cache";
 import { logError, normalizeError } from "@/shared/errors/error-utils";
+import { logger } from "@/shared/utils/logger";
 import type { TmdbId } from "../schemas";
 import type { ProviderCredentials } from "../types";
 import type { RadarrClient } from "./client";
@@ -42,7 +43,14 @@ export interface RadarrMovieLibraryStatus {
 	libraryUnknownReason?: LibraryUnknownReason;
 }
 
+type MovieCheck = {
+	scope: string;
+	id: TmdbId;
+	newer?: RadarrMovieSnapshot | null;
+};
+
 export class RadarrLibrary {
+	private readonly pendingChecks = new Set<MovieCheck>();
 	private readonly memoryCache = new Map<
 		string,
 		CacheHit<RadarrMovieSnapshot[]>
@@ -52,6 +60,7 @@ export class RadarrLibrary {
 		string,
 		{
 			promise: Promise<RadarrMovieSnapshot[]>;
+			priorChecks: Set<MovieCheck>;
 			mutations: Map<TmdbId, RadarrMovieSnapshot | null>;
 		}
 	>();
@@ -126,6 +135,9 @@ export class RadarrLibrary {
 		const cacheKey = `${CACHE_KEY}:${scope}`;
 		let changed = false;
 		const refresh = {
+			priorChecks: new Set(
+				[...this.pendingChecks].filter((check) => check.scope === scope),
+			),
 			mutations: new Map<TmdbId, RadarrMovieSnapshot | null>(),
 			promise: Promise.resolve().then(async () => {
 				this.assertCurrent(generation, credentials);
@@ -169,6 +181,10 @@ export class RadarrLibrary {
 							generation,
 						);
 						this.assertCurrent(generation, credentials);
+						for (const check of refresh.priorChecks) {
+							check.newer =
+								snapshots.find((item) => item.tmdbId === check.id) ?? null;
+						}
 						changed =
 							written &&
 							JSON.stringify(cached?.value ?? []) !== JSON.stringify(snapshots);
@@ -252,50 +268,65 @@ export class RadarrLibrary {
 			}
 		}
 
-		let liveMovie: RadarrMovie | null;
-		try {
-			liveMovie = await this.client.findMovieByTmdbId(tmdbId, credentials);
-		} catch (error) {
-			logError(normalizeError(error), `RadarrLibrary:check:${tmdbId}`);
-			return unknown;
-		}
-
-		if (!this.isCurrent(generation, credentials)) return unknown;
-		let lookupMovie: RadarrLookupMovie | null = null;
-		if (!liveMovie) {
-			try {
-				lookupMovie = await this.client.lookupMovieByTmdbId(
-					tmdbId,
-					credentials,
-				);
-			} catch (error) {
-				logError(normalizeError(error), `RadarrLibrary:lookup:${tmdbId}`);
-			}
-		}
-
-		if (!this.isCurrent(generation, credentials)) return unknown;
-		try {
-			const changed = liveMovie
-				? await this.upsertMovieSnapshot(
-						toRadarrMovieSnapshot(liveMovie),
-						credentials,
-					)
-				: await this.removeMovieSnapshot(tmdbId, credentials);
-			if (changed && this.isCurrent(generation, credentials)) {
-				await onCacheChanged?.();
-			}
-		} catch (error) {
-			logError(normalizeError(error), `RadarrLibrary:cache:${tmdbId}`);
-		}
-
-		if (!this.isCurrent(generation, credentials)) return unknown;
-		const movie = liveMovie ?? lookupMovie;
-		return {
-			provider: "radarr",
-			providerId: tmdbId,
-			isInLibrary: liveMovie !== null,
-			...(movie ? { movie } : {}),
+		const check: MovieCheck = {
+			scope: getProviderConnectionScope(credentials),
+			id: tmdbId,
 		};
+		this.pendingChecks.add(check);
+		try {
+			let liveMovie: RadarrMovie | null;
+			try {
+				liveMovie = await this.client.findMovieByTmdbId(tmdbId, credentials);
+			} catch (error) {
+				logError(normalizeError(error), `RadarrLibrary:check:${tmdbId}`);
+				return unknown;
+			}
+
+			if (!this.pendingChecks.has(check)) return unknown;
+			let lookupMovie: RadarrLookupMovie | null = null;
+			if (!liveMovie) {
+				try {
+					lookupMovie = await this.client.lookupMovieByTmdbId(
+						tmdbId,
+						credentials,
+					);
+				} catch (error) {
+					logError(normalizeError(error), `RadarrLibrary:lookup:${tmdbId}`);
+				}
+			}
+
+			if (!this.pendingChecks.has(check)) return unknown;
+			const snapshot = liveMovie ? toRadarrMovieSnapshot(liveMovie) : null;
+			try {
+				const changed = await this.mutateSnapshots(
+					credentials,
+					tmdbId,
+					snapshot,
+					check,
+				);
+				if (changed) {
+					await onCacheChanged?.();
+				}
+			} catch (error) {
+				logError(normalizeError(error), `RadarrLibrary:cache:${tmdbId}`);
+			}
+
+			if (
+				!this.pendingChecks.has(check) ||
+				(check.newer !== undefined &&
+					JSON.stringify(check.newer) !== JSON.stringify(snapshot))
+			)
+				return unknown;
+			const movie = liveMovie ?? lookupMovie;
+			return {
+				provider: "radarr",
+				providerId: tmdbId,
+				isInLibrary: liveMovie !== null,
+				...(movie ? { movie } : {}),
+			};
+		} finally {
+			this.pendingChecks.delete(check);
+		}
 	}
 
 	public upsertMovieSnapshot(
@@ -305,16 +336,9 @@ export class RadarrLibrary {
 		return this.mutateSnapshots(credentials, snapshot.tmdbId, snapshot);
 	}
 
-	public removeMovieSnapshot(
-		tmdbId: TmdbId,
-		credentials: ProviderCredentials,
-	): Promise<boolean> {
-		return this.mutateSnapshots(credentials, tmdbId, null);
-	}
-
-	public captureCacheGuard(): () => boolean {
+	public captureCacheGuard(): (credentials: ProviderCredentials) => boolean {
 		const generation = this.cacheGeneration;
-		return () => generation === this.cacheGeneration;
+		return (credentials) => this.isCurrent(generation, credentials);
 	}
 
 	public async clearMovieSnapshotCache(
@@ -326,6 +350,7 @@ export class RadarrLibrary {
 		if (nextCredentials !== undefined || !this.clearPromise) {
 			this.cacheGeneration += 1;
 		}
+		this.pendingChecks.clear();
 		if (this.clearPromise) return this.clearPromise;
 		this.memoryCache.clear();
 		this.refreshes.clear();
@@ -345,16 +370,37 @@ export class RadarrLibrary {
 		credentials: ProviderCredentials,
 		id: TmdbId,
 		snapshot: RadarrMovieSnapshot | null,
+		check?: MovieCheck,
 	): Promise<boolean> {
 		const generation = this.cacheGeneration;
 		if (!this.isCurrent(generation, credentials)) return false;
+		const scope = getProviderConnectionScope(credentials);
+		// Concurrent reads can still use a matching result. An explicit write
+		// invalidates every older check for this title.
+		if (check?.newer !== undefined) return false;
+		for (const pending of this.pendingChecks) {
+			if (pending === check) break;
+			if (pending.scope !== scope || pending.id !== id) continue;
+			if (check) pending.newer = snapshot;
+			else this.pendingChecks.delete(pending);
+		}
+
 		if (this.clearPromise) await this.clearPromise;
 		if (!this.isCurrent(generation, credentials)) return false;
 
-		const scope = getProviderConnectionScope(credentials);
 		const cacheKey = `${CACHE_KEY}:${scope}`;
 		const changed = await this.cacheQueue.run(scope, async () => {
 			if (!this.isCurrent(generation, credentials)) return false;
+			if (
+				check &&
+				(!this.pendingChecks.has(check) || check.newer !== undefined)
+			)
+				return false;
+			// Correct pending downloads even without a cached library.
+			const refresh = this.refreshes.get(scope);
+			if (refresh && (!check || !refresh.priorChecks.has(check)))
+				refresh.mutations.set(id, snapshot);
+
 			const cached =
 				this.getUnexpiredMemory(scope) ?? (await this.cache.read(cacheKey));
 			if (!cached || !this.isCurrent(generation, credentials)) return false;
@@ -370,18 +416,21 @@ export class RadarrLibrary {
 				next = current.filter((item) => item.tmdbId !== id);
 			}
 
-			if (next) {
-				const written = await this.writeSnapshots(
-					scope,
-					next,
-					CACHE_TTL.normal,
-					generation,
-				);
-				if (!written || !this.isCurrent(generation, credentials)) return false;
+			if (!next) return false;
+			// Keep a confirmed correction even if persistence fails. A single
+			// title cannot extend the lifetime of the entire library.
+			this.memoryCache.set(scope, { ...cached, value: next });
+			const now = Date.now();
+			try {
+				await this.cache.write(cacheKey, next, {
+					staleMs: Math.max(0, cached.staleAt - now),
+					hardMs: Math.max(0, cached.expiresAt - now),
+					...(cached.meta ? { meta: cached.meta } : {}),
+				});
+			} catch {
+				logger.warn("Could not persist the Radarr library correction.");
 			}
-			// Even a no-op against the cache may contradict the in-flight response.
-			this.refreshes.get(scope)?.mutations.set(id, snapshot);
-			return next !== undefined;
+			return true;
 		});
 		return changed && this.isCurrent(generation, credentials);
 	}

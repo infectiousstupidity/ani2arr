@@ -19,7 +19,6 @@ type MediaActionCommand =
 	| "open-mapping"
 	| "open-setup"
 	| "retry-status"
-	| "retry-add"
 	| "none";
 
 export interface MediaActionStatus {
@@ -36,14 +35,12 @@ export function getMediaActionStatus(input: {
 	isAdding: boolean;
 	hasAddError: boolean;
 	hasStatusError: boolean;
-	addSucceeded: boolean;
 	mapping: MappingResult | null | undefined;
 	isInLibrary: boolean | null;
 	hasProviderId: boolean;
 	canQuickAdd: boolean;
 }): MediaActionStatus {
-	const hasMapping =
-		input.hasProviderId || input.addSucceeded || input.isInLibrary === true;
+	const hasMapping = input.hasProviderId || input.isInLibrary === true;
 
 	if (input.isChecking) {
 		return {
@@ -75,16 +72,6 @@ export function getMediaActionStatus(input: {
 		};
 	}
 
-	if (input.hasAddError) {
-		return {
-			state: "error",
-			action: "retry-add",
-			errorSource: "add",
-			hasMapping,
-			disabled: false,
-		};
-	}
-
 	if (input.hasStatusError) {
 		return {
 			state: "error",
@@ -95,7 +82,7 @@ export function getMediaActionStatus(input: {
 		};
 	}
 
-	if (input.addSucceeded || input.isInLibrary === true) {
+	if (input.isInLibrary === true) {
 		return {
 			state: "in-library",
 			action: "open-setup",
@@ -124,6 +111,17 @@ export function getMediaActionStatus(input: {
 			state: "unknown",
 			action: "open-mapping",
 			errorSource: null,
+			hasMapping,
+			disabled: false,
+		};
+	}
+
+	// A lost reply may mean the add succeeded. Setup checks the server first.
+	if (input.hasAddError) {
+		return {
+			state: "error",
+			action: "open-setup",
+			errorSource: "add",
 			hasMapping,
 			disabled: false,
 		};

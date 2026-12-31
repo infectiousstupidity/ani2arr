@@ -20,9 +20,7 @@ overrides:
   tmp: 0.2.7
 
 allowBuilds:
-  esbuild: true
   sharp: true
-  spawn-sync: true
   unrs-resolver: true
 supportedArchitectures:
   cpu:

@@ -9,14 +9,16 @@ mise exec -- pnpm install --frozen-lockfile
 mise exec -- prek install --hook-command 'mise exec -- prek'
 ```
 
-If mise is inactive, prefix the following commands with `mise exec --`.
+If mise is inactive, prefix `pnpm` commands with `mise exec --`.
 
 | Task | Command |
 | --- | --- |
 | Run locally | `pnpm dev` (Firefox) or `pnpm dev:chrome` |
 | Format or check formatting | `pnpm format` or `pnpm format:check` |
 | Lint, type-check or test | `pnpm lint`, `pnpm compile` or `pnpm test` |
-| Run the full CI checks and build both browsers | `pnpm validate` |
+| Check dependencies and code, run tests and build for both browsers | `pnpm validate` |
+| Scan Git history for secrets, scan source code and audit dependencies | `pnpm run security` |
+| Lint GitHub Actions workflows | `mise run lint-workflows` |
 | Build both browsers or create ZIPs in `.output/` | `pnpm build:all` or `pnpm zip:all` |
 
 See the [commit instructions](.github/commit-instructions.md) and

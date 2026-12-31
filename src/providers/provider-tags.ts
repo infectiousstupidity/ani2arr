@@ -6,13 +6,19 @@ import { ErrorCode } from "@/shared/errors/error.types";
 
 import { getProviderLabel } from "./provider-labels";
 import type { ProviderTagId } from "./schemas";
-import type { Provider, ProviderCredentials, ProviderTag } from "./types";
+import type {
+	Provider,
+	ProviderCredentials,
+	ProviderTag,
+	ProviderWriteGuard,
+} from "./types";
 
 type TagClient = {
 	getTags: (credentials: ProviderCredentials) => Promise<ProviderTag[]>;
 	createTag: (
 		label: string,
 		credentials: ProviderCredentials,
+		beforeSend?: ProviderWriteGuard,
 	) => Promise<ProviderTag>;
 };
 
@@ -22,6 +28,7 @@ export async function resolveProviderTagIds(input: {
 	credentials: ProviderCredentials;
 	existingIds: ProviderTagId[] | undefined;
 	freeformLabels: string[] | undefined;
+	beforeSend?: ProviderWriteGuard | undefined;
 }): Promise<ProviderTagId[]> {
 	const providerLabel = getProviderLabel(input.provider);
 	const labels = normalizeLabels(input.freeformLabels ?? [], providerLabel);
@@ -34,7 +41,11 @@ export async function resolveProviderTagIds(input: {
 	for (const label of labels) {
 		if (labelToId.has(label)) continue;
 
-		const created = await input.client.createTag(label, input.credentials);
+		const created = await input.client.createTag(
+			label,
+			input.credentials,
+			input.beforeSend,
+		);
 
 		if (!created.id || !created.label.trim()) {
 			throw createError(

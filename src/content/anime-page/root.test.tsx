@@ -65,10 +65,6 @@ vi.mock("@/queries/options", () => ({
 	usePublicOptions: vi.fn(() => ({ data: undefined, isPending: false })),
 }));
 
-vi.mock("@/queries/use-a2a-broadcasts", () => ({
-	useA2aBroadcasts: vi.fn(),
-}));
-
 vi.mock("@/shared/hooks/use-theme", () => ({
 	useTheme: vi.fn(),
 }));

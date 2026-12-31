@@ -3,12 +3,14 @@
 
 import { createError } from "@/shared/errors/error-utils";
 import { ErrorCode } from "@/shared/errors/error.types";
-import type {
-	ProviderQualityProfileId,
-	ProviderTagId,
-	TmdbId,
+import * as v from "valibot";
+import {
+	ProviderQualityProfileIdSchema,
+	type ProviderQualityProfileId,
+	type ProviderTagId,
+	type TmdbId,
 } from "../schemas";
-import type { ProviderCredentials } from "../types";
+import type { ProviderCredentials, ProviderWriteGuard } from "../types";
 import type { RadarrClient } from "./client";
 import type { RadarrFormState } from "./form-state";
 import type { RadarrMinimumAvailability, RadarrMovieMonitor } from "./schemas";
@@ -24,6 +26,7 @@ type AddRadarrMovieInput = {
 	form: RadarrFormState;
 	defaults: RadarrFormState;
 	credentials: ProviderCredentials;
+	beforeSend?: ProviderWriteGuard | undefined;
 };
 
 type AddRadarrMovieDeps = {
@@ -80,60 +83,46 @@ export async function addRadarrMovie(
 	deps: AddRadarrMovieDeps,
 ): Promise<RadarrMovie> {
 	const payload = await resolveRadarrAddPayload({
+		...input,
 		client: deps.client,
-		credentials: input.credentials,
-		defaults: input.defaults,
-		form: input.form,
-		tmdbId: input.tmdbId,
 	});
 
-	return deps.client.addMovie(payload, input.credentials);
+	return deps.client.addMovie(payload, input.credentials, input.beforeSend);
 }
 
 export async function resolveRadarrAddPayload(input: {
 	client: RadarrClient;
 	credentials: ProviderCredentials;
+	beforeSend?: ProviderWriteGuard | undefined;
 	defaults: RadarrFormState;
 	form: RadarrFormState;
 	tmdbId: TmdbId;
 }): Promise<RadarrAddMoviePayload> {
 	const { client, credentials, defaults, form, tmdbId } = input;
-	const qualityProfileId = resolveRequiredQualityProfileId({
-		value: form.qualityProfileId,
-		fallback: defaults.qualityProfileId,
-		actionLabel: "add",
-	});
-	const rootFolderPath = resolveRequiredRootFolderPath({
-		value: form.rootFolderPath,
-		fallback: defaults.rootFolderPath,
-		actionLabel: "add",
-	});
-	const monitor = form.addOptions?.monitor ?? defaults.addOptions?.monitor;
+	const {
+		qualityProfileId = defaults.qualityProfileId,
+		rootFolderPath = defaults.rootFolderPath,
+	} = form;
+	const profile = v.safeParse(ProviderQualityProfileIdSchema, qualityProfileId);
+	if (!profile.success || !rootFolderPath?.trim()) {
+		throw createError(
+			ErrorCode.VALIDATION_ERROR,
+			"Missing or invalid Radarr add destination.",
+			"Select a root folder and quality profile before adding this movie.",
+		);
+	}
+	const defaultOptions = defaults.addOptions ?? {};
+	const {
+		monitor = defaultOptions.monitor,
+		searchForMovie = defaultOptions.searchForMovie,
+	} = form.addOptions ?? {};
 	const minimumAvailability =
 		form.minimumAvailability ?? defaults.minimumAvailability;
-	if (!minimumAvailability) {
+	if (!minimumAvailability || !monitor || searchForMovie === undefined) {
 		throw createError(
 			ErrorCode.VALIDATION_ERROR,
-			"Missing Radarr minimum availability for add.",
-			"Select a Radarr minimum availability before adding this movie.",
-		);
-	}
-
-	if (!monitor) {
-		throw createError(
-			ErrorCode.VALIDATION_ERROR,
-			"Missing Radarr monitor option for add.",
-			"Select a Radarr monitor option before adding this movie.",
-		);
-	}
-
-	const searchForMovie =
-		form.addOptions?.searchForMovie ?? defaults.addOptions?.searchForMovie;
-	if (searchForMovie === undefined) {
-		throw createError(
-			ErrorCode.VALIDATION_ERROR,
-			"Missing Radarr search setting for add.",
-			"Select whether Radarr should search after adding this movie.",
+			"Incomplete Radarr add options.",
+			"Check the minimum availability, monitoring and search settings.",
 		);
 	}
 
@@ -153,53 +142,15 @@ export async function resolveRadarrAddPayload(input: {
 		credentials,
 		existingIds: form.tags,
 		freeformLabels: form.freeformTags,
+		beforeSend: input.beforeSend,
 	});
 
 	return buildAddRadarrMoviePayload(movie, {
-		qualityProfileId,
+		qualityProfileId: profile.output,
 		rootFolderPath,
 		monitor,
 		minimumAvailability,
 		searchForMovie,
 		tags,
 	});
-}
-
-function resolveRequiredQualityProfileId(input: {
-	value: ProviderQualityProfileId | undefined;
-	fallback: ProviderQualityProfileId | undefined;
-	actionLabel: "add";
-}): ProviderQualityProfileId {
-	const resolvedValue =
-		typeof input.value === "number" && Number.isFinite(input.value)
-			? input.value
-			: input.fallback;
-
-	if (typeof resolvedValue !== "number" || !Number.isFinite(resolvedValue)) {
-		throw createError(
-			ErrorCode.VALIDATION_ERROR,
-			`Missing Radarr quality profile for ${input.actionLabel}.`,
-			"Select a Radarr quality profile before adding this movie.",
-		);
-	}
-
-	return resolvedValue;
-}
-
-function resolveRequiredRootFolderPath(input: {
-	value: string | undefined;
-	fallback: string | undefined;
-	actionLabel: "add";
-}): string {
-	const resolvedValue = input.value?.trim() || input.fallback?.trim() || "";
-
-	if (!resolvedValue) {
-		throw createError(
-			ErrorCode.VALIDATION_ERROR,
-			`Missing Radarr root folder for ${input.actionLabel}.`,
-			"Select a Radarr root folder before adding this movie.",
-		);
-	}
-
-	return resolvedValue;
 }

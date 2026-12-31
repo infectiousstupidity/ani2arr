@@ -172,6 +172,7 @@ export const createBrowseEntrypointShell = (
 		};
 
 		const main = createContentEntrypointShell({
+			queryClient,
 			isEligible: ({ url, publicOptions }) =>
 				options.isEligible({ url, publicOptions }),
 			mount: async ({ publicOptions, url }) => {

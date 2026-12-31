@@ -15,7 +15,8 @@ import type {
 	GetSeriesStatusOutput,
 	GetMovieStatusOutput,
 } from "@/rpc/types";
-import type { ExtensionError } from "@/shared/errors/error.types";
+import { getAni2arrApi } from "@/rpc";
+import { ErrorCode, type ExtensionError } from "@/shared/errors/error.types";
 
 type ArrProvider = "sonarr" | "radarr";
 type StatusPayload = Pick<StatusInput, "source" | "title" | "metadata">;
@@ -68,19 +69,22 @@ export function useArrStatus<
 	const forceVerify = options?.force_verify === true;
 	const forceMappingRetry = options?.force_mapping_retry === true;
 	const forceStatusRefresh = forceVerify || forceMappingRetry;
-	const request = normalize(payload);
+	// A live check must never join a card's pending snapshot read.
+	const request = {
+		...normalize(payload),
+		...(forceVerify ? { force_verify: true } : {}),
+	};
 	return useQuery<T, ExtensionError>({
 		queryKey: queryKeys.providerMediaStatus(provider, request),
 		queryFn: () =>
-			fetch({
-				...request,
-				...(forceVerify ? { force_verify: true } : {}),
-				...(forceMappingRetry ? { force_mapping_retry: true } : {}),
-			}),
+			fetch(
+				forceMappingRetry ? { ...request, force_mapping_retry: true } : request,
+			),
 		enabled: options?.enabled ?? true,
 		staleTime: forceStatusRefresh ? 0 : 5 * 60 * 1000,
 		...(forceStatusRefresh ? { refetchOnMount: "always" } : {}),
 		placeholderData: (previousData, previousQuery) =>
+			!forceStatusRefresh &&
 			previousQuery &&
 			queryKeys
 				.providerMediaStatusItem(provider, payload.source)
@@ -114,7 +118,24 @@ export function useArrMutation<T, TInput extends { source: SourceIdentity }>(
 	const queryClient = useQueryClient();
 	return useMutation<T, ExtensionError, TInput>({
 		mutationFn: mutate,
-		onSuccess: (_result, variables) => {
+		// Cards normally read snapshots. Reconcile a lost add reply even if
+		// the original card has been unmounted.
+		onError: async (error, input) => {
+			if (
+				"baseline" in input ||
+				(error.code !== ErrorCode.NETWORK_ERROR &&
+					error.code !== ErrorCode.UNKNOWN_ERROR)
+			)
+				return;
+			const api = getAni2arrApi();
+			const check = { source: input.source, force_verify: true };
+			await (
+				provider === "sonarr"
+					? api.getSeriesStatus(check)
+					: api.getMovieStatus(check)
+			).catch(() => {});
+		},
+		onSettled: (_result, _error, variables) => {
 			invalidateAfterProviderMediaChange(queryClient, {
 				provider,
 				source: variables.source,

@@ -10,7 +10,6 @@ import {
 } from "@/background/api-services";
 import {
 	getProviderConfig,
-	requireProviderConfig,
 	requireProviderCredentials,
 } from "@/background/provider-config";
 import { getUniqueAniListIdForSource } from "@/mapping/upstream.store";
@@ -22,7 +21,6 @@ import type {
 	ProviderCredentials,
 	ProviderRootFolder,
 } from "@/providers/types";
-import type { TvdbId } from "@/providers/schemas";
 import type { SonarrSeriesSnapshot } from "@/providers/sonarr/types";
 import { bumpProviderLibraryRevision } from "@/rpc/revision-signals";
 import type {
@@ -33,13 +31,13 @@ import type {
 	StatusInput,
 	UpdateSonarrInput,
 } from "@/rpc/types";
-import { ErrorCode } from "@/shared/errors/error.types";
+import { normalizeError } from "@/shared/errors/error-utils";
+import { logger } from "@/shared/utils/logger";
 import {
-	createError,
-	logError,
-	normalizeError,
-} from "@/shared/errors/error-utils";
-import { maintainArrMutationCache } from "./arr-mutation-cache";
+	connectionRevision,
+	maintainArrMutationCache,
+	prepareArrWrite,
+} from "./arr-mutation";
 import { normalizeInputCredentials } from "./provider-credentials";
 
 export const sonarrHandlers = {
@@ -75,10 +73,15 @@ export const sonarrHandlers = {
 		if (mapping.kind !== "mapped") return { mapping, isInLibrary: null };
 
 		const tvdbId = parseTvdbIdOrNull(mapping.providerId);
-		if (tvdbId === null || !isResetCurrent() || !isProviderCurrent()) {
+		if (
+			tvdbId === null ||
+			!isResetCurrent() ||
+			!isProviderCurrent(credentials)
+		) {
 			return { mapping, isInLibrary: null };
 		}
 
+		const revision = await connectionRevision(credentials);
 		const libraryStatus = await sonarrLibrary.getSeriesLibraryStatusByTvdbId({
 			tvdbId,
 			credentials,
@@ -87,24 +90,25 @@ export const sonarrHandlers = {
 				await bumpProviderLibraryRevision("sonarr");
 			},
 		});
-		if (!isResetCurrent() || !isProviderCurrent()) {
+		if (!isResetCurrent() || !isProviderCurrent(credentials)) {
 			return { mapping, isInLibrary: null };
 		}
 
 		return {
 			mapping,
+			connectionRevision: revision,
 			isInLibrary: libraryStatus.isInLibrary,
 			...(libraryStatus.series ? { series: libraryStatus.series } : {}),
 		};
 	},
 
 	async addToSonarr(input: AddSonarrInput) {
-		const isCurrent = sonarrLibrary.captureCacheGuard();
-		const { credentials, options } = await requireProviderConfig("sonarr");
+		const { credentials, options, isCurrent, beforeSend } =
+			await prepareArrWrite("sonarr", input, input.tvdbId);
 		const created = await addSonarrSeries(
 			{
 				tvdbId: input.tvdbId,
-				title: input.title,
+				beforeSend,
 				form: input.form,
 				defaults: options.providers.sonarr.defaults,
 				credentials,
@@ -123,14 +127,18 @@ export const sonarrHandlers = {
 	},
 
 	async updateSonarrSeries(input: UpdateSonarrInput) {
-		const isCurrent = sonarrLibrary.captureCacheGuard();
-		const credentials = await requireProviderCredentials("sonarr");
+		const { credentials, isCurrent, beforeSend } = await prepareArrWrite(
+			"sonarr",
+			input,
+			input.tvdbId,
+		);
 		let updated: Awaited<ReturnType<typeof updateSonarrSeriesProvider>>;
 		try {
 			updated = await updateSonarrSeriesProvider(
 				{
 					tvdbId: input.tvdbId,
-					title: input.title,
+					beforeSend,
+					baseline: input.baseline,
 					form: input.form,
 					credentials,
 					...(input.monitoringAction === undefined
@@ -184,41 +192,24 @@ export const sonarrHandlers = {
 
 		const [results, library] = await Promise.all([
 			sonarrClient.lookupSeries(input.term, credentials),
-			sonarrLibrary.getSeriesSnapshots(credentials).catch((error: unknown) => {
-				const { code } = normalizeError(error);
-				const message =
-					"Library membership unavailable during manual mapping search.";
-				logError(
-					createError(
-						Object.values(ErrorCode).includes(code)
-							? code
-							: ErrorCode.UNKNOWN_ERROR,
-						message,
-						message,
-					),
-					"sonarr lookup",
+			sonarrLibrary.getSeriesSnapshots(credentials).catch(() => {
+				logger.error(
+					"Sonarr library unavailable during manual mapping search.",
 				);
 				return null;
 			}),
 		]);
 
-		const libraryTvdbIds = library?.map((s) => s.tvdbId) ?? null;
+		const uniqueTvdbIds = new Set(results.map((item) => item.tvdbId));
+		const matches = library?.filter((item) => uniqueTvdbIds.has(item.tvdbId));
+		const libraryTvdbIds = matches?.map((item) => item.tvdbId) ?? null;
 		const statsMap: Record<
 			number,
 			NonNullable<SonarrSeriesSnapshot["statistics"]>
 		> = {};
-		for (const s of library ?? []) {
+		for (const s of matches ?? []) {
 			if (s.statistics) {
 				statsMap[s.tvdbId] = s.statistics;
-			}
-		}
-
-		const linkedAniListIdsByTvdbId: Record<number, number[]> = {};
-		const uniqueTvdbIds = new Set<TvdbId>();
-		for (const series of results) {
-			const tvdbId = parseTvdbIdOrNull(series?.tvdbId);
-			if (tvdbId !== null) {
-				uniqueTvdbIds.add(tvdbId);
 			}
 		}
 
@@ -227,16 +218,13 @@ export const sonarrHandlers = {
 				"sonarr",
 				uniqueTvdbIds,
 			);
-		for (const [tvdbId, linked] of linkedAniListIds) {
-			linkedAniListIdsByTvdbId[tvdbId] = linked;
-		}
 
 		return {
 			results,
 			libraryTvdbIds,
 			...(Object.keys(statsMap).length > 0 ? { statsMap } : {}),
-			...(Object.keys(linkedAniListIdsByTvdbId).length > 0
-				? { linkedAniListIdsByTvdbId }
+			...(linkedAniListIds.size > 0
+				? { linkedAniListIdsByTvdbId: Object.fromEntries(linkedAniListIds) }
 				: {}),
 		};
 	},

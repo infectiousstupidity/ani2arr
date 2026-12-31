@@ -10,7 +10,7 @@ body:
       value: |
         Use this template for broken behavior, errors, UI problems, provider failures, or regressions.
 
-        For wrong AniList to Sonarr, Radarr, or Seerr matches, use the mapping issue template instead.
+        For missing or incorrect matches, use the mapping issue template.
 
   - type: input
     id: version
@@ -72,6 +72,8 @@ body:
         - AniList anime page
         - AniList browse/search
         - AniChart
+        - MyAnimeList anime page
+        - MyAnimeList listings/search
         - Extension options page
         - Extension popup
         - Manual mapping modal
@@ -84,7 +86,7 @@ body:
     id: page-url
     attributes:
       label: Page URL
-      description: Paste the AniList, AniChart, or other page URL if relevant.
+      description: Paste the public page URL if relevant.
       placeholder: "https://anilist.co/anime/21/ONE-PIECE/"
     validations:
       required: false

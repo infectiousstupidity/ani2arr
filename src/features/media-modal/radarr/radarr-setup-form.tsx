@@ -3,13 +3,16 @@
 // src/features/media-modal/radarr/radarr-setup-form.tsx
 
 import { useState, type SubmitEvent } from "react";
-import type { AniListMediaHint } from "@/anilist/types";
-import type { SourceIdentity } from "@/mapping/source-identity";
+import {
+	getSetupError,
+	hasAddChoices,
+	isSetupBlocked,
+	type ProviderSetupForm,
+	type ProviderSetupProps,
+} from "../setup/provider-setup";
 import type { ProviderFormResources } from "@/providers/types";
-import { normalizeRadarrFormState } from "@/providers/radarr/form-state";
 import type { RadarrFormState } from "@/providers/radarr/form-state";
 import { useAddMovie, useUpdateMovie } from "@/queries/radarr";
-import { normalizeError } from "@/shared/errors/error-utils";
 import { BaseProviderSetupPanel } from "../setup/provider-setup-panel";
 import type { ProviderRootFolderPathPreview } from "../setup/provider-root-folder-select";
 import { RadarrAddOptionsFields } from "./radarr-add-options-fields";
@@ -24,40 +27,11 @@ import {
 	type RadarrSetupTarget,
 } from "./radarr-setup-values";
 
-type RadarrSetupFooterState = {
-	canSubmit: boolean;
-	isBusy: boolean;
-	isDirty: boolean;
-	isSubmitting: boolean;
-	submitLabel: string;
-	actionError: string | null;
-};
-
 type RadarrDraftState = {
 	targetKey: string | null;
+	baselinePath: string;
 	baselineValues: RadarrFormState;
 	values: RadarrFormState;
-};
-
-type RadarrSetupFormProps = {
-	formId: string;
-	source: SourceIdentity;
-	target: RadarrSetupTarget | null;
-	providerPayloadTitle?: string | undefined;
-	fallbackLookupTitle?: string | undefined;
-	resolvedMetadata: AniListMediaHint | null;
-	isConfigured: boolean;
-	formResources: ProviderFormResources | null;
-	portalContainer: HTMLElement | ShadowRoot | null;
-	targetLoading: boolean;
-	verificationFailed: boolean;
-	verificationSettled: boolean;
-	onClose: () => void;
-};
-
-type RadarrSetupFormResult = {
-	content: React.JSX.Element;
-	footerState: RadarrSetupFooterState;
 };
 
 type RadarrSetupFieldsInput = {
@@ -66,7 +40,6 @@ type RadarrSetupFieldsInput = {
 	formResources: ProviderFormResources | null;
 	pathPreview: ProviderRootFolderPathPreview | null;
 	currentDraft: RadarrFormState;
-	isBusy: boolean;
 	setupMutationsBlocked: boolean;
 	portalContainer: HTMLElement | ShadowRoot | null;
 	onFieldChange: <K extends keyof RadarrFormState>(
@@ -81,32 +54,18 @@ function getHeaderDescription(mode: "add" | "edit"): string {
 		: "Choose the root folder and add options for this movie.";
 }
 
-function getInitialValues(target: RadarrSetupTarget | null): RadarrFormState {
-	return normalizeRadarrFormState(target?.initialFormValues);
-}
-
-function canSubmitSetupForm(
-	mode: "add" | "edit",
-	isDirty: boolean,
-	setupUnavailable: boolean,
-	setupMutationsBlocked: boolean,
-): boolean {
-	if (setupUnavailable || setupMutationsBlocked) return false;
-
-	return mode === "add" || isDirty;
-}
-
-function getPathPreview(input: {
-	currentDraft: RadarrFormState;
-	target: RadarrSetupTarget | null;
-}): ProviderRootFolderPathPreview | null {
-	const { currentDraft, target } = input;
+function getPathPreview(
+	target: RadarrSetupTarget | null,
+	draft: RadarrDraftState,
+): ProviderRootFolderPathPreview | null {
 	if (target === null) return null;
-
-	const selectedRootFolderPath = currentDraft.rootFolderPath ?? null;
+	const selectedRootFolderPath = draft.values.rootFolderPath ?? null;
 	if (target.mode === "edit") {
 		return buildRadarrEditPathPreview({
-			selectedRootFolderPath,
+			selectedRootFolderPath:
+				selectedRootFolderPath === draft.baselineValues.rootFolderPath
+					? null
+					: selectedRootFolderPath,
 			existingMedia: target.movie,
 		});
 	}
@@ -126,7 +85,6 @@ function renderRadarrSetupFields(
 		formResources,
 		pathPreview,
 		currentDraft,
-		isBusy,
 		setupMutationsBlocked,
 		portalContainer,
 		onFieldChange,
@@ -147,7 +105,7 @@ function renderRadarrSetupFields(
 			<RadarrEditOptionsFields
 				values={currentDraft}
 				onChange={onFieldChange}
-				disabled={isBusy || setupMutationsBlocked}
+				disabled={setupMutationsBlocked}
 				portalContainer={portalContainer}
 				formResources={formResources}
 				pathPreview={pathPreview}
@@ -159,7 +117,7 @@ function renderRadarrSetupFields(
 		<RadarrAddOptionsFields
 			values={currentDraft}
 			onChange={onFieldChange}
-			disabled={isBusy || setupMutationsBlocked}
+			disabled={setupMutationsBlocked}
 			portalContainer={portalContainer}
 			formResources={formResources}
 			pathPreview={pathPreview}
@@ -168,75 +126,67 @@ function renderRadarrSetupFields(
 }
 
 export function useRadarrSetupForm(
-	props: RadarrSetupFormProps,
-): RadarrSetupFormResult {
+	props: ProviderSetupProps & { target: RadarrSetupTarget | null },
+): ProviderSetupForm {
 	const {
 		formId,
+		connectionRevision,
+		formResourcesFailed,
 		source,
 		target,
-		providerPayloadTitle,
-		fallbackLookupTitle,
-		resolvedMetadata,
 		isConfigured,
 		formResources,
 		portalContainer,
 		targetLoading,
 		verificationFailed,
-		verificationSettled,
 		onClose,
 	} = props;
 	const addMovie = useAddMovie();
 	const updateMovie = useUpdateMovie();
-	const targetKey = target?.key ?? null;
-	const initialValues = getInitialValues(target);
+	const targetKey = target
+		? `${connectionRevision}:${target.key}:${target.tmdbId}`
+		: null;
+	const initialValues: RadarrFormState = target?.initialFormValues ?? {
+		freeformTags: [],
+	};
 	const initialDraft = {
 		targetKey,
+		baselinePath: target?.mode === "edit" ? target.movie.path : "",
 		baselineValues: initialValues,
 		values: initialValues,
 	} satisfies RadarrDraftState;
-	const [draftState, setDraftState] = useState<RadarrDraftState>(
-		() => initialDraft,
-	);
-	const [actionError, setActionError] = useState<string | null>(null);
+	const [draftState, setDraftState] = useState<RadarrDraftState | null>(null);
 	const activeDraft =
-		draftState.targetKey === targetKey ? draftState : initialDraft;
+		draftState?.targetKey === targetKey ? draftState : initialDraft;
 	const currentDraft = activeDraft.values;
 	const isDirty = isRadarrSetupDraftDirty({
 		baselineValues: activeDraft.baselineValues,
 		values: currentDraft,
 	});
 	const mode = target?.mode ?? "add";
-	const pathPreview = getPathPreview({ currentDraft, target });
+	const pathPreview = getPathPreview(target, activeDraft);
 	const isSubmitting = addMovie.isPending || updateMovie.isPending;
-	const setupMutationsBlocked =
-		target === null ||
-		providerPayloadTitle === undefined ||
-		!verificationSettled ||
-		verificationFailed;
-	const setupUnavailable = pathPreview === null;
-	const isBusy = isSubmitting;
-	const canSubmit = canSubmitSetupForm(
-		mode,
-		isDirty,
-		setupUnavailable,
-		setupMutationsBlocked,
-	);
+	const setupMutationsBlocked = isSubmitting || isSetupBlocked(props);
+	const canSubmit =
+		target !== null &&
+		!setupMutationsBlocked &&
+		(mode === "add" ? hasAddChoices(currentDraft, formResources) : isDirty);
+	const mutation = mode === "edit" ? updateMovie : addMovie;
 
 	const footerState = {
+		formId,
 		canSubmit,
-		isBusy,
-		isDirty,
 		isSubmitting,
 		submitLabel: mode === "edit" ? "Save changes" : "Add movie",
-		actionError,
-	} satisfies RadarrSetupFooterState;
+		actionError: getSetupError(mutation, connectionRevision, target?.tmdbId),
+	};
 
 	const onFieldChange = <K extends keyof RadarrFormState>(
 		field: K,
 		value: RadarrFormState[K],
 	): void => {
 		setDraftState((state) => {
-			const draft = state.targetKey === targetKey ? state : initialDraft;
+			const draft = state?.targetKey === targetKey ? state : initialDraft;
 
 			return {
 				...draft,
@@ -244,42 +194,35 @@ export function useRadarrSetupForm(
 			};
 		});
 	};
-	const handleSubmit = async (
-		event: SubmitEvent<HTMLFormElement>,
-	): Promise<void> => {
+	const handleSubmit = (event: SubmitEvent<HTMLFormElement>): void => {
 		event.preventDefault();
 		if (!event.isTrusted) return;
 
-		if (!canSubmit || target === null || providerPayloadTitle === undefined) {
+		if (!canSubmit || target === null || !connectionRevision) {
 			return;
 		}
 
 		const payload = {
 			source,
-			title: providerPayloadTitle,
+			connectionRevision,
+			tmdbId: target.tmdbId,
 			form: currentDraft,
-			...(fallbackLookupTitle === undefined
-				? {}
-				: { primaryTitleHint: fallbackLookupTitle }),
-			...(resolvedMetadata === null ? {} : { metadata: resolvedMetadata }),
 		};
 
-		setActionError(null);
-
-		try {
-			await (target.mode === "edit"
-				? updateMovie.mutateAsync({
-						...payload,
-						tmdbId: target.tmdbId,
-					})
-				: addMovie.mutateAsync({
-						...payload,
-						tmdbId: target.tmdbId,
-					}));
-
-			onClose();
-		} catch (error) {
-			setActionError(normalizeError(error).userMessage);
+		if (target.mode === "edit") {
+			updateMovie.mutate(
+				{
+					...payload,
+					baseline: {
+						...activeDraft.baselineValues,
+						id: target.movie.id,
+						path: activeDraft.baselinePath,
+					},
+				},
+				{ onSuccess: onClose },
+			);
+		} else {
+			addMovie.mutate(payload, { onSuccess: onClose });
 		}
 	};
 	const statusNotice = getRadarrSetupStatusNotice({
@@ -291,7 +234,6 @@ export function useRadarrSetupForm(
 		formResources,
 		pathPreview,
 		currentDraft,
-		isBusy,
 		setupMutationsBlocked,
 		portalContainer,
 		onFieldChange,
@@ -301,6 +243,7 @@ export function useRadarrSetupForm(
 			providerName="Radarr"
 			isConfigured={isConfigured}
 			hasFormResources={targetLoading || !!formResources}
+			formResourcesFailed={formResourcesFailed}
 			statusNotice={statusNotice}
 			headerDescription={getHeaderDescription(mode)}
 		>
@@ -308,20 +251,21 @@ export function useRadarrSetupForm(
 		</BaseProviderSetupPanel>
 	);
 
-	if (setupUnavailable) {
-		return { content: panel, footerState };
+	if (!pathPreview) {
+		return { content: panel, isDirty, footerState };
 	}
 
 	return {
 		content: (
 			<form
 				id={formId}
-				onSubmit={(event) => void handleSubmit(event)}
+				onSubmit={handleSubmit}
 				className="min-w-0 md:h-full md:min-h-0"
 			>
 				{panel}
 			</form>
 		),
+		isDirty,
 		footerState,
 	};
 }

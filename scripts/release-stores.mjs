@@ -60,8 +60,8 @@ export function verificationTargets(data, scheduled, now = Date.now()) {
 	return targets;
 }
 
-function pending(store, version) {
-	const message = `${store} ${version} is not public yet. Check the store dashboard.`;
+function pending(status) {
+	const message = `${status}. Check the store dashboard.`;
 	report(message);
 	assert.notEqual(process.env.OVERDUE, "true", `30-day timeout: ${message}`);
 }
@@ -85,12 +85,14 @@ export async function checkChrome(version, verify) {
 				(live) => live.localeCompare(version, "en", { numeric: true }) > 0,
 			)
 		)
-			return pending("Chrome (superseded; publication unconfirmed)", version);
+			return pending(
+				`A newer Chrome version is public. Publication of ${version} is unconfirmed`,
+			);
 		assert.ok(
 			status.submission === "PENDING_REVIEW",
 			`Chrome ${version} is not published. Check the dashboard.`,
 		);
-		return pending("Chrome", version);
+		return pending(`Chrome ${version} is not public yet`);
 	}
 	assert.ok(
 		!status.uploading &&
@@ -112,7 +114,8 @@ export async function verifyFirefox(version) {
 		redirect: "error",
 		signal: AbortSignal.timeout(30_000),
 	});
-	if (response.status === 404) return pending("Firefox", version);
+	if (response.status === 404)
+		return pending(`Firefox ${version} is not public yet`);
 	assert.ok(response.ok, `AMO HTTP ${response.status}`);
 	const entry = await response.json();
 	assert.equal(entry.version, version);

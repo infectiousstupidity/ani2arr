@@ -16,6 +16,7 @@ import {
 	type TtlCache,
 } from "@/shared/cache/ttl-cache";
 import { createError } from "@/shared/errors/error-utils";
+import { logger } from "@/shared/utils/logger";
 import { ErrorCode } from "@/shared/errors/error.types";
 
 const QUEUE_CONCURRENCY = 1;
@@ -132,9 +133,8 @@ export class AniListMediaService {
 				media,
 				ANILIST_MEDIA_CACHE_TTL,
 			);
-		} catch (error) {
-			const name = (error as { name?: string } | null | undefined)?.name ?? "";
-			if (name !== "DataCloneError") throw error;
+		} catch {
+			logger.warn("Could not cache AniList media", id);
 		}
 	}
 

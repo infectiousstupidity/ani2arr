@@ -7,7 +7,7 @@ import { createError } from "@/shared/errors/error-utils";
 import { ErrorCode } from "@/shared/errors/error.types";
 import type { RadarrMovieId, TmdbId } from "../schemas";
 import { ProviderApiClient } from "../shared.client";
-import type { ProviderCredentials } from "../types";
+import type { ProviderCredentials, ProviderWriteGuard } from "../types";
 import {
 	RadarrLookupMovieSchema,
 	RadarrMovieSchema,
@@ -92,7 +92,7 @@ export class RadarrClient extends ProviderApiClient {
 	public async addMovie(
 		payload: RadarrAddMoviePayload,
 		credentials: ProviderCredentials,
-		beforeSend?: () => void,
+		beforeSend?: ProviderWriteGuard,
 	): Promise<RadarrMovie> {
 		const json = await this.requestJson("movie", credentials, {
 			method: "POST",
@@ -106,7 +106,7 @@ export class RadarrClient extends ProviderApiClient {
 		movieId: RadarrMovieId,
 		payload: RadarrMovie,
 		credentials: ProviderCredentials,
-		options?: { moveFiles?: boolean },
+		options?: { moveFiles?: boolean; beforeSend?: ProviderWriteGuard },
 	): Promise<RadarrMovie> {
 		const qs = new URLSearchParams();
 		if (options?.moveFiles !== undefined) {
@@ -118,6 +118,7 @@ export class RadarrClient extends ProviderApiClient {
 
 		const json = await this.requestJson(endpoint, credentials, {
 			method: "PUT",
+			...(options?.beforeSend && { beforeSend: options.beforeSend }),
 			json: payload,
 		});
 		return v.parse(RadarrMovieSchema, json);
@@ -145,6 +146,7 @@ export class RadarrClient extends ProviderApiClient {
 	public async createTag(
 		label: string,
 		credentials: ProviderCredentials,
+		beforeSend?: ProviderWriteGuard,
 	): Promise<RadarrTag> {
 		const trimmed = label.trim();
 		if (!trimmed) {
@@ -158,6 +160,7 @@ export class RadarrClient extends ProviderApiClient {
 		const json = await this.requestJson("tag", credentials, {
 			method: "POST",
 			json: { label: trimmed },
+			...(beforeSend && { beforeSend }),
 		});
 		return v.parse(RadarrTagSchema, json);
 	}

@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/images/icon.png" alt="" width="76" height="76">
+  <img src="src/assets/icon.png" alt="" width="76" height="76">
 </p>
 
 <h1 align="center">ani2arr</h1>

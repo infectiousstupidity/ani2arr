@@ -190,24 +190,25 @@ const parseRateLimitResetMs = (header: string | null): number | null => {
 	return Number.isFinite(seconds) && seconds > 0 ? seconds * 1000 : null;
 };
 
-const rateLimitDelayMs = (headers: Headers, now: number): number => {
+// Media and seasonal requests share the same AniList quota.
+let rateLimitedUntil = 0;
+
+function startCooldown(headers: Headers): number {
+	const now = Date.now();
 	const resetDelayMs =
 		(parseRateLimitResetMs(headers.get("X-RateLimit-Reset")) ?? now) - now;
-	return (
+	const delay =
 		parseRetryAfterMs(headers.get("Retry-After"), now) ??
-		(resetDelayMs > 0 ? resetDelayMs : DEFAULT_ANILIST_RETRY_AFTER_MS)
-	);
-};
+		(resetDelayMs > 0 ? resetDelayMs : DEFAULT_ANILIST_RETRY_AFTER_MS);
+	rateLimitedUntil = Math.max(rateLimitedUntil, now + delay);
+	return rateLimitedUntil - now;
+}
 
 const rateLimitError = (retryAfterMs: number): AniListError =>
 	new AniListError("AniList rate limit exceeded", {
 		status: 429,
 		retryAfterMs,
 	});
-
-// Shared by every AniList call in this context so callers stop sending requests
-// until AniList's window resets instead of each one hitting 429 again.
-let rateLimitedUntil = 0;
 
 async function postAniList(params: {
 	query: string;
@@ -222,45 +223,46 @@ async function postAniList(params: {
 		body: JSON.stringify(params),
 	});
 
-	const now = Date.now();
-	if (
-		response.status === 429 ||
-		response.headers.get("X-RateLimit-Remaining") === "0"
-	) {
-		rateLimitedUntil = now + rateLimitDelayMs(response.headers, now);
-	}
-
+	if (response.status === 429)
+		throw rateLimitError(startCooldown(response.headers));
+	if (response.headers.get("X-RateLimit-Remaining") === "0")
+		startCooldown(response.headers);
 	if (!response.ok) {
-		if (response.status === 429) {
-			throw rateLimitError(rateLimitedUntil - now);
-		}
-
 		throw new AniListError(`AniList API Error: ${response.status}`, {
 			status: response.status,
 		});
 	}
 
-	return response.json();
-}
-
-const assertNoGraphqlErrors = (payload: unknown): void => {
+	// AniList can also report a failure inside an HTTP 200 response.
+	const payload: unknown = await response.json();
 	const errors = asRecord(payload)?.errors;
-	if (!Array.isArray(errors) || errors.length === 0) return;
+	if (!Array.isArray(errors) || errors.length === 0) return payload;
+	if (errors.some((error) => asRecord(error)?.status === 429)) {
+		throw rateLimitError(startCooldown(response.headers));
+	}
 
 	const message =
 		errors
 			.map((error) => asRecord(error)?.message)
 			.filter((value): value is string => typeof value === "string")
 			.join(", ") || "Unknown AniList GraphQL error";
-	throw new AniListError(`AniList GraphQL Error: ${message}`);
-};
+	const status = asRecord(errors[0])?.status;
+	throw new AniListError(
+		`AniList GraphQL Error: ${message}`,
+		typeof status === "number" &&
+			status >= 400 &&
+			status < 600 &&
+			errors.every((error) => asRecord(error)?.status === status)
+			? { status }
+			: undefined,
+	);
+}
 
 export async function fetchAniListMedia(id: AniListId): Promise<AniListMedia> {
 	const payload = await postAniList({
 		query: FETCH_MEDIA_QUERY,
 		variables: { id },
 	});
-	assertNoGraphqlErrors(payload);
 
 	const media = asRecord(asRecord(payload)?.data)?.Media;
 	if (!media) {
@@ -331,6 +333,9 @@ export function parseMetadataBundle(
 				.map((chunk) => parseChunkRef(chunk))
 				.filter((chunk): chunk is AniListMetadataChunkRef => chunk !== null)
 		: [];
+	if (Array.isArray(raw.chunks) && chunks.length !== raw.chunks.length) {
+		throw new Error("Invalid AniList metadata chunk reference.");
+	}
 
 	return {
 		generatedAt,
@@ -393,8 +398,6 @@ function parseSeasonPage(
 	year: number,
 	page: number,
 ): { media: AniListMetadata[]; hasNextPage: boolean } {
-	assertNoGraphqlErrors(payload);
-
 	const pageData = asRecord(asRecord(asRecord(payload)?.data)?.Page);
 	const pageInfo = asRecord(pageData?.pageInfo);
 	const media = pageData?.media;

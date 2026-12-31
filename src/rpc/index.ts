@@ -166,7 +166,6 @@ export interface Ani2arrApi {
 	): Promise<{ ok: true }>;
 	searchSonarr(input: SonarrLookupInput): Promise<SonarrLookupOutput>;
 	searchRadarr(input: RadarrLookupInput): Promise<RadarrLookupOutput>;
-	clearPersistentCaches(): Promise<{ ok: true }>;
 	resetExtensionState(): Promise<{ ok: true; permissionsCleared: boolean }>;
 	getMappings(): Promise<MappingListGroup[]>;
 	getMappingInspection(

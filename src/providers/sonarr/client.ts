@@ -7,7 +7,7 @@ import { createError } from "@/shared/errors/error-utils";
 import { ErrorCode } from "@/shared/errors/error.types";
 import type { SonarrSeriesId, TvdbId } from "../schemas";
 import { ProviderApiClient } from "../shared.client";
-import type { ProviderCredentials } from "../types";
+import type { ProviderCredentials, ProviderWriteGuard } from "../types";
 import {
 	SonarrGeneratedFolderSchema,
 	SonarrLookupSeriesSchema,
@@ -104,7 +104,7 @@ export class SonarrClient extends ProviderApiClient {
 	public async addSeries(
 		payload: SonarrAddSeriesPayload,
 		credentials: ProviderCredentials,
-		beforeSend?: () => void,
+		beforeSend?: ProviderWriteGuard,
 	): Promise<SonarrSeries> {
 		const json = await this.requestJson("series", credentials, {
 			method: "POST",
@@ -118,7 +118,7 @@ export class SonarrClient extends ProviderApiClient {
 		seriesId: SonarrSeriesId,
 		payload: SonarrSeries,
 		credentials: ProviderCredentials,
-		options?: { moveFiles?: boolean },
+		options?: { moveFiles?: boolean; beforeSend?: ProviderWriteGuard },
 	): Promise<SonarrSeries> {
 		const qs = new URLSearchParams();
 		if (options?.moveFiles !== undefined) {
@@ -132,6 +132,7 @@ export class SonarrClient extends ProviderApiClient {
 
 		const json = await this.requestJson(endpoint, credentials, {
 			method: "PUT",
+			...(options?.beforeSend && { beforeSend: options.beforeSend }),
 			json: payload,
 		});
 		return v.parse(SonarrSeriesSchema, json);
@@ -141,7 +142,7 @@ export class SonarrClient extends ProviderApiClient {
 		seriesId: SonarrSeriesId,
 		monitor: SonarrMonitorOption,
 		credentials: ProviderCredentials,
-		options?: { monitored?: boolean },
+		options?: { monitored?: boolean; beforeSend?: ProviderWriteGuard },
 	): Promise<void> {
 		const series =
 			options?.monitored === undefined
@@ -149,6 +150,7 @@ export class SonarrClient extends ProviderApiClient {
 				: [{ id: seriesId, monitored: options.monitored }];
 
 		await this.requestVoid("seasonpass", credentials, {
+			...(options?.beforeSend && { beforeSend: options.beforeSend }),
 			method: "POST",
 			json: {
 				series,
@@ -179,6 +181,7 @@ export class SonarrClient extends ProviderApiClient {
 	public async createTag(
 		label: string,
 		credentials: ProviderCredentials,
+		beforeSend?: ProviderWriteGuard,
 	): Promise<SonarrTag> {
 		const trimmed = label.trim();
 		if (!trimmed) {
@@ -192,6 +195,7 @@ export class SonarrClient extends ProviderApiClient {
 		const json = await this.requestJson("tag", credentials, {
 			method: "POST",
 			json: { label: trimmed },
+			...(beforeSend && { beforeSend }),
 		});
 		return v.parse(SonarrTagSchema, json);
 	}

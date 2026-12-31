@@ -7,6 +7,7 @@ import { parseTmdbIdOrNull, parseTvdbIdOrNull } from "@/providers/schemas";
 import { useMappingInspection, useSourceAniListIdMap } from "@/queries/mapping";
 import type { MappingDetailsPayload } from "@/rpc/types";
 import { MappingFooter, SetupFooter } from "./chrome/modal-footer";
+import type { ProviderSetupForm } from "./setup/provider-setup";
 import { ModalHeader } from "./chrome/modal-header";
 import { ModalShell } from "./chrome/modal-shell";
 import { DetailsPanel } from "./details/details-panel";
@@ -34,18 +35,7 @@ type ArrModalFrameProps = {
 	verificationSettled: boolean;
 	canShowSetup: boolean;
 	setupTargetLoading: boolean;
-	setupFormId: string;
-	setupForm: {
-		content: React.JSX.Element;
-		footerState: {
-			canSubmit: boolean;
-			isBusy: boolean;
-			isDirty: boolean;
-			isSubmitting: boolean;
-			submitLabel: string;
-			actionError: string | null;
-		};
-	};
+	setupForm: ProviderSetupForm;
 	MappingPanel: (props: MappingPanelProps) => React.JSX.Element;
 };
 
@@ -94,7 +84,6 @@ export function ArrModalFrame(props: ArrModalFrameProps): React.JSX.Element {
 		verificationSettled,
 		canShowSetup,
 		setupTargetLoading,
-		setupFormId,
 		setupForm,
 		MappingPanel,
 	} = props;
@@ -130,8 +119,7 @@ export function ArrModalFrame(props: ArrModalFrameProps): React.JSX.Element {
 		selectedProviderId: selectedCandidate?.providerId ?? null,
 		rejectProviderId: rejectCandidateId,
 		clearRejectedProviderId: clearRejectedCandidateId,
-		requiresApplyConfirmation:
-			setupForm.footerState.isDirty && canSubmitMapping,
+		requiresApplyConfirmation: setupForm.isDirty && canSubmitMapping,
 		onMappingApplied: showSetupView,
 		onMappingReset: () => {
 			setSelectedCandidate(null);
@@ -216,12 +204,7 @@ export function ArrModalFrame(props: ArrModalFrameProps): React.JSX.Element {
 					/>
 				) : (
 					<SetupFooter
-						formId={setupFormId}
-						canSubmit={setupForm.footerState.canSubmit}
-						isBusy={setupForm.footerState.isBusy}
-						isSubmitting={setupForm.footerState.isSubmitting}
-						submitLabel={setupForm.footerState.submitLabel}
-						actionError={setupForm.footerState.actionError}
+						{...setupForm.footerState}
 						onCancel={onClose}
 						onOpenMapping={() => setView("mapping")}
 					/>

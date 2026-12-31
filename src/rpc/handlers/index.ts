@@ -85,8 +85,8 @@ export function createApiHandlers(
 		),
 
 		getSeriesStatus: afterStorage(sonarrHandlers.getSeriesStatus),
-		addToSonarr: afterSettings(sonarrHandlers.addToSonarr),
-		updateSonarrSeries: afterSettings(sonarrHandlers.updateSonarrSeries),
+		addToSonarr: afterStorage(sonarrHandlers.addToSonarr),
+		updateSonarrSeries: afterStorage(sonarrHandlers.updateSonarrSeries),
 		getSonarrFormResources: afterSettings(
 			sonarrHandlers.getSonarrFormResources,
 			usesSavedCredentials,
@@ -94,8 +94,8 @@ export function createApiHandlers(
 		searchSonarr: afterStorage(sonarrHandlers.searchSonarr),
 
 		getMovieStatus: afterStorage(radarrHandlers.getMovieStatus),
-		addToRadarr: afterSettings(radarrHandlers.addToRadarr),
-		updateRadarrMovie: afterSettings(radarrHandlers.updateRadarrMovie),
+		addToRadarr: afterStorage(radarrHandlers.addToRadarr),
+		updateRadarrMovie: afterStorage(radarrHandlers.updateRadarrMovie),
 		getRadarrFormResources: afterSettings(
 			radarrHandlers.getRadarrFormResources,
 			usesSavedCredentials,
@@ -136,9 +136,6 @@ export function createApiHandlers(
 			mappingHandlers.resolveAniListIdsForSources,
 		),
 
-		clearPersistentCaches: afterMappings(
-			maintenanceHandlers.clearPersistentCaches,
-		),
 		resetExtensionState: afterStorage(maintenanceHandlers.resetExtensionState),
 	};
 }
