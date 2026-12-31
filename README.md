@@ -62,6 +62,18 @@ titles together, [use a signed-in Seerr 3.5.2 session](docs/troubleshooting.md#r
    - For **Seerr**, sign in to Seerr in the same browser profile and select **Check Seerr session**.
 4. Open an anime on [AniList](https://anilist.co/search/anime), [AniChart](https://anichart.net/) or [MyAnimeList](https://myanimelist.net/anime/season).
 
+For a guided tryout, open **Quick settings → Take the tour** on a supported page.
+Open a title’s options or request dialog during the tour for tips on that screen.
+Press **Escape** to stop. You can replay the tour from settings.
+
+<details>
+<summary>See the tour on MyAnimeList</summary>
+
+<img src="docs/images/tour-quality.webp" width="360" alt="A tour tip pointing to the quality profile in Radarr options">
+<img src="docs/images/tour-seasons.webp" width="360" alt="A tour tip pointing to a season checkbox in Seerr">
+
+</details>
+
 Your existing services handle requests and downloads. There’s no extra server
 to install. ani2arr can’t delete titles from your library.
 

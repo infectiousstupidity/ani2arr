@@ -69,6 +69,8 @@ export function SeerrAnimePageAction({
 				type="button"
 				size="sm"
 				variant="primary"
+				data-a2a-primary="Seerr"
+				data-state={action.status.state}
 				onClick={handlePrimaryClick}
 				disabled={action.status.disabled}
 				className={`${compact ? "h-6.5 text-[11px]" : "h-8.75 text-[14px]"} w-full rounded-[3px]`}
@@ -82,6 +84,7 @@ export function SeerrAnimePageAction({
 					type="button"
 					size="icon"
 					variant="primary"
+					aria-label="Open in Seerr"
 					tooltip="Open in Seerr"
 					tooltipContainer={portalContainer}
 					className={`${compact ? "h-6.5 w-6.5" : "h-8.75 w-8.75"} rounded-[3px]`}

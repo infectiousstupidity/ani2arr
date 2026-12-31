@@ -5,6 +5,7 @@ import React, { useMemo, useRef } from "react";
 import { createPortal } from "react-dom";
 import { metadataHintFromAniListMetadata } from "@/anilist/title";
 import type { AniListId } from "@/anilist/types";
+import { usePageTour } from "@/content/tour/use-page-tour";
 import { MediaModal } from "@/features/media-modal";
 import { useMediaModalState } from "@/features/media-modal/hooks/use-media-modal-state";
 import { sourceIdentityKey } from "@/mapping/source-identity";
@@ -78,6 +79,7 @@ export function ProviderOverlays({
 	const mediaModal = useMediaModalState();
 	useTheme(hostRef);
 	useKeyboardFocus(portalContainer);
+	usePageTour(portalContainer);
 	const overlaysEnabled = providerOverlaysEnabled(publicOptions);
 	const sourcesMissingAniListIds = useMemo(
 		() =>

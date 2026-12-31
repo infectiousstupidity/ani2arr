@@ -17,6 +17,27 @@ export default defineConfig({
 		},
 	},
 	srcDir: "src",
+	// Content scripts are IIFEs: a normal import() would inline Joyride on every page.
+	hooks: {
+		"vite:build:extendConfig"([entry], config) {
+			if (entry?.name === "tour" && config.build?.lib) {
+				config.build.lib.formats = ["es"];
+			}
+			if (entry?.type === "content-script") {
+				config.plugins?.push({
+					name: "ani2arr:tour-module",
+					enforce: "pre",
+					transform(code, id) {
+						if (!id.endsWith("/content/tour/use-page-tour.ts")) return;
+						return code.replace(
+							'import("./start")',
+							'import(/* @vite-ignore */ browser.runtime.getURL("/tour.js"))',
+						);
+					},
+				});
+			}
+		},
+	},
 
 	modules: [
 		"@wxt-dev/auto-icons",
@@ -79,6 +100,20 @@ export default defineConfig({
 
 		return {
 			name: "__MSG_extName__",
+			web_accessible_resources:
+				manifestVersion === 3
+					? [
+							{
+								resources: ["tour.js"],
+								matches: [
+									"https://anilist.co/*",
+									"https://anichart.net/*",
+									"https://www.anichart.net/*",
+									"https://myanimelist.net/*",
+								],
+							},
+						]
+					: ["tour.js"],
 			description: "__MSG_extDescription__",
 			default_locale: "en",
 			...(manifestVersion === 3 ? mv3Permissions : mv2Permissions),

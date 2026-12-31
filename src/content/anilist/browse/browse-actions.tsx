@@ -1,3 +1,4 @@
+import { registerCardControl } from "@/features/tour/targets";
 import { EyeOff } from "lucide-react";
 import {
 	type RefObject,
@@ -349,6 +350,7 @@ export function BrowseActions({
 						{selection && !isHidden && (
 							<input
 								type="checkbox"
+								ref={(element) => registerCardControl(element, "select")}
 								aria-label={`Select ${title}`}
 								checked={selection.has(anilistId)}
 								onChange={(event) => {
@@ -361,6 +363,9 @@ export function BrowseActions({
 						)}
 						<button
 							type="button"
+							ref={(element) =>
+								registerCardControl(element, isHidden ? "restore" : "hide")
+							}
 							aria-label={`${isHidden ? "Restore" : "Hide"} ${title}`}
 							title={
 								isHidden
@@ -421,6 +426,7 @@ export function BrowseActions({
 					<Button
 						type="button"
 						ref={modeButton}
+						data-tour="select"
 						size="sm"
 						variant="secondary"
 						onClick={() => setSelection(selection ? null : new Map())}
@@ -473,6 +479,7 @@ export function BrowseActions({
 							<Button
 								type="button"
 								ref={reviewButton}
+								data-tour="review"
 								size="sm"
 								disabled={selected.length === 0 || mutation.isPending}
 								onClick={() => review("library")}

@@ -6,6 +6,8 @@
 @import "@/shared/styles/provider-connection-status.css";
 
 @source "./index.tsx";
+@source "../../features/tour/guide.tsx";
+@source "../../shared/ui/primitives/button.tsx";
 
 :root {
 	--bg-primary: #0b1622;

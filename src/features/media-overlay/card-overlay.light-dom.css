@@ -26,6 +26,11 @@
 	font-family: inherit;
 }
 
+.a2a-overlay-container [data-a2a-guide] {
+	outline: 2px solid #3db4f2 !important;
+	outline-offset: 2px !important;
+}
+
 .a2a-card-overlay__anchor-wrap {
 	display: inline-block;
 	pointer-events: auto;
@@ -99,14 +104,15 @@
 .media-card:is(:hover, :focus-within)
 	.a2a-card-overlay
 	:is(.a2a-card-overlay__quick, .a2a-card-overlay__action),
-.a2a-card-overlay:is(:hover, :focus-within)
+.a2a-card-overlay:is(:hover, :focus-within, :has([data-a2a-guide]))
 	:is(.a2a-card-overlay__quick, .a2a-card-overlay__action) {
 	background: rgba(21, 34, 50, 0.96);
 	box-shadow: 0 2px 8px rgba(0, 0, 0, 0.4);
 }
 
 .media-card:is(:hover, :focus-within) .a2a-card-overlay__label,
-.a2a-card-overlay:is(:hover, :focus-within) .a2a-card-overlay__label {
+.a2a-card-overlay:is(:hover, :focus-within, :has([data-a2a-guide]))
+	.a2a-card-overlay__label {
 	max-width: 180px;
 	padding: 0 12px 0 8px;
 	opacity: 1;
@@ -200,7 +206,8 @@
 }
 
 .media-card:is(:hover, :focus-within) .a2a-card-overlay__stack,
-.a2a-card-overlay:is(:hover, :focus-within) .a2a-card-overlay__stack {
+.a2a-card-overlay:is(:hover, :focus-within, :has([data-a2a-guide]))
+	.a2a-card-overlay__stack {
 	opacity: 1;
 	pointer-events: auto;
 }
@@ -208,7 +215,11 @@
 .media-card:is(:hover, :focus-within)
 	.a2a-card-overlay[data-visibility="hover"]
 	.a2a-card-overlay__quick,
-.a2a-card-overlay[data-visibility="hover"]:is(:hover, :focus-within)
+.a2a-card-overlay[data-visibility="hover"]:is(
+		:hover,
+		:focus-within,
+		:has([data-a2a-guide])
+	)
 	.a2a-card-overlay__quick {
 	opacity: 1;
 	pointer-events: auto;
@@ -234,7 +245,7 @@
 .media-card:is(:hover, :focus-within)
 	.a2a-card-overlay__stack
 	.a2a-card-overlay__action,
-.a2a-card-overlay:is(:hover, :focus-within)
+.a2a-card-overlay:is(:hover, :focus-within, :has([data-a2a-guide]))
 	.a2a-card-overlay__stack
 	.a2a-card-overlay__action {
 	transform: scale(1) translateY(0);

@@ -103,7 +103,9 @@ a.cover:has(> .a2a-overlay-container) {
 }
 
 @media (hover: hover) {
-	.media-card:not(:hover, :focus-within) > .a2a-browse-actions button:has(svg) {
+	.media-card:not(:hover, :focus-within)
+		> .a2a-browse-actions
+		button:has(svg):not([data-a2a-guide]) {
 		opacity: 0;
 		pointer-events: none;
 	}

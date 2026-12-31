@@ -32,6 +32,8 @@ it.each([
 	"displays the reset result after a broadcast unmounts AdvancedPage (permissions cleared: %s)",
 	async (permissionsCleared, message) => {
 		vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+		const { fakeBrowser } = await import("wxt/testing/fake-browser");
+		vi.spyOn(fakeBrowser.i18n, "getMessage").mockReturnValue("Message");
 		const oldHash = globalThis.location.hash;
 		globalThis.location.hash = "advanced";
 		const client = new QueryClient();

@@ -146,6 +146,9 @@ const MediaActions: React.FC<MediaActionsProps> = ({
 			<MediaActionGroup>
 				<Button
 					data-testid="a2a-main-action-button"
+					data-a2a-primary={providerLabel}
+					data-state={state}
+					data-quick-add={canQuickAdd || undefined}
 					size="sm"
 					onClick={handlePrimaryClick}
 					isLoading={isLoading}
@@ -197,6 +200,7 @@ const MediaActions: React.FC<MediaActionsProps> = ({
 					type="button"
 					size="icon"
 					variant="primary"
+					aria-label={getOpenProviderLabel(providerLabel)}
 					tooltip={getOpenProviderLabel(providerLabel)}
 					tooltipContainer={portalContainer}
 					className={`${classNames.external} rounded-[3px]`}

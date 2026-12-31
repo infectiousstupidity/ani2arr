@@ -6,6 +6,7 @@ import { createRoot } from "react-dom/client";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { ExternalLink } from "lucide-react";
 import { browser } from "wxt/browser";
+import type { GuideStep } from "@/features/tour/step";
 import { openOptionsPage } from "@/rpc/runtime-messages";
 import { createExtensionQueryClient } from "@/queries/query-client";
 import {
@@ -63,6 +64,98 @@ function getAnimePageConnectionDescription(connection: ConnectionId): string {
 	}
 
 	return i18n.t("popup.seerrAnimePageDescription");
+}
+
+const Guide = React.lazy(async () => {
+	const { Guide } = await import("@/features/tour/guide");
+	return { default: Guide };
+});
+
+function PopupHelp() {
+	const [unsupported, setUnsupported] = useState(false);
+	const [steps, setSteps] = useState<GuideStep[]>([]);
+
+	const startTour = async () => {
+		try {
+			const [tab] = await browser.tabs.query({
+				active: true,
+				currentWindow: true,
+			});
+			if (
+				tab?.id !== undefined &&
+				(await browser.tabs.sendMessage(tab.id, "ani2arr:tour")) === true
+			) {
+				window.close();
+				return;
+			}
+		} catch {
+			// Tabs without the content script reject messages.
+		}
+		setUnsupported(true);
+	};
+
+	const showTips = () => {
+		setUnsupported(false);
+		const tips: GuideStep[] = [];
+		const connections =
+			document.querySelector<HTMLElement>("#quick-connections");
+		const browse = document.querySelector<HTMLElement>("#quick-browse");
+		const anime = document.querySelector<HTMLElement>("#quick-anime");
+		if (connections)
+			tips.push({
+				target: connections,
+				title: i18n.t("settingsHelp.connections"),
+				content: i18n.t("settingsHelp.quickConnections"),
+			});
+		if (browse)
+			tips.push({
+				target: browse,
+				title: i18n.t("popup.browseCards"),
+				content: i18n.t("settingsHelp.browse"),
+			});
+		if (anime)
+			tips.push({
+				target: anime,
+				title: i18n.t("popup.animePages"),
+				content: i18n.t("settingsHelp.anime"),
+			});
+		setSteps(tips);
+	};
+
+	return (
+		<div className="mb-3 text-xs text-text-secondary">
+			<div className="flex items-center justify-between">
+				<button
+					type="button"
+					onClick={() => void startTour()}
+					className="cursor-pointer text-accent-primary hover:underline"
+				>
+					{i18n.t("settingsHelp.tour")}
+				</button>
+				<button
+					type="button"
+					onClick={showTips}
+					className="cursor-pointer hover:text-text-primary"
+				>
+					{i18n.t("settingsHelp.tips")}
+				</button>
+			</div>
+			{unsupported && (
+				<p role="status" className="mt-2">
+					{i18n.t("settingsHelp.unsupported")}
+				</p>
+			)}
+			{steps.length > 0 && (
+				<React.Suspense fallback={null}>
+					<Guide
+						steps={steps}
+						container={document.body}
+						onClose={() => setSteps([])}
+					/>
+				</React.Suspense>
+			)}
+		</div>
+	);
 }
 
 export function QuickSettings(): React.JSX.Element {
@@ -181,7 +274,8 @@ export function QuickSettings(): React.JSX.Element {
 				</button>
 			</header>
 
-			<section className="mb-3 grid grid-cols-3 gap-2">
+			<PopupHelp key={String(hasAnyProviderConfigured)} />
+			<section id="quick-connections" className="mb-3 grid grid-cols-3 gap-2">
 				{CONNECTIONS.map((provider) => {
 					const status = providerStatuses[provider];
 					const providerLabel = getConnectionLabel(provider);
@@ -246,6 +340,7 @@ export function QuickSettings(): React.JSX.Element {
 						return (
 							<div
 								key={provider}
+								id={provider === CONNECTIONS[0] ? "quick-browse" : undefined}
 								className="rounded-lg border border-border-primary/70 bg-bg-tertiary/40 px-3 py-2.5"
 							>
 								<div className="flex items-center justify-between gap-3">
@@ -313,6 +408,7 @@ export function QuickSettings(): React.JSX.Element {
 						return (
 							<div
 								key={`${provider}-anime`}
+								id={provider === CONNECTIONS[0] ? "quick-anime" : undefined}
 								className="flex items-center justify-between rounded-lg bg-bg-tertiary/60 px-3 py-1.5"
 							>
 								<div>

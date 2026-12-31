@@ -31,6 +31,7 @@ import {
 	MobileBottomNav,
 	MobileTopBar,
 } from "./components/options-navigation";
+import { SettingsHelp } from "./components/settings-help";
 import { AdvancedPage } from "./pages/advanced-page";
 import { MappingsPage } from "./pages/mapping-page";
 import { RadarrPage } from "./pages/radarr-page";
@@ -264,6 +265,7 @@ const OptionsPageContent = () => {
 							statuses={statuses}
 							onDisconnect={requestDisconnect}
 						/>
+						<SettingsHelp key={hash} page={page} />
 						{renderActivePage()}
 					</main>
 				</div>

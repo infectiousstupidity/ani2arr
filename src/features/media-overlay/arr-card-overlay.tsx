@@ -83,6 +83,7 @@ export function ArrCardOverlay<TForm>({
 		<CardOverlay
 			providerLabel={providerLabel}
 			primaryState={mediaAction.status.state}
+			canQuickAdd={mediaAction.status.action === "quick-add"}
 			primaryLabel={primaryLabel}
 			primaryDisabled={mediaAction.status.disabled}
 			onPrimaryAction={mediaAction.runPrimaryAction}

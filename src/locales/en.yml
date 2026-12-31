@@ -26,6 +26,19 @@ popup:
   noProviderConfiguredDescription: Configure Sonarr, Radarr, or Seerr in the full settings page to enable quick settings here.
   saving: Saving...
   saveError: Failed to save settings.
+settingsHelp:
+  tour: Take the tour
+  replay: Replay tour on AniList
+  unsupported: Open AniList’s anime search, then choose Take the tour again.
+  tips: Settings tips
+  connections: Connections
+  quickConnections: Use the arrow on a provider card to set up its connection.
+  browse: Show each badge all the time, only on hover, or not at all.
+  anime: Choose which buttons appear on AniList and MyAnimeList anime pages.
+  connect: Enter your server URL and the API key from Settings → General.
+  seerr: Enter your Seerr URL and connect with a browser session or API key.
+  defaults: Default add options
+  folder: Choose a root folder and quality profile for new titles.
 options:
   loadError: Unable to load settings.
   retry: Retry

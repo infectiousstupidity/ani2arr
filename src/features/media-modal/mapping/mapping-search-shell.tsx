@@ -144,6 +144,7 @@ export function MappingSearchShell(
 				<form className="mt-3 flex gap-2" onSubmit={handleSubmit}>
 					<input
 						ref={searchInputRef}
+						aria-label={`Search ${providerLabel} database`}
 						value={query}
 						onChange={(event) => {
 							setQuery(event.target.value);

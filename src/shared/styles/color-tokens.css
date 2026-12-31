@@ -16,3 +16,13 @@
 	--color-error: var(--error);
 	--color-iconbutton-text: var(--iconbutton-text);
 }
+
+[data-a2a-guide] {
+	outline: 2px solid var(--accent-primary) !important;
+	outline-offset: 2px !important;
+}
+
+:is(body, :host > div):has([role="listbox"], [role="menu"])
+	.react-joyride__floater {
+	visibility: hidden;
+}

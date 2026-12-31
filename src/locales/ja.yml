@@ -26,6 +26,19 @@ popup:
   noProviderConfiguredDescription: 詳細設定ページで Sonarr、Radarr、または Seerr を設定すると、ここでクイック設定を有効にできます。
   saving: 保存中...
   saveError: 設定の保存に失敗しました。
+settingsHelp:
+  tour: ツアーを開始
+  replay: AniList でツアーをもう一度見る
+  unsupported: AniList のアニメ検索を開き、もう一度「ツアーを開始」を選んでください。
+  tips: 設定のヒント
+  connections: 接続
+  quickConnections: 各プロバイダーのカードの矢印から接続を設定できます。
+  browse: 各バッジを常に表示するか、ホバー時のみ表示するか、非表示にするかを選べます。
+  anime: AniList のアニメページにアクションを表示するプロバイダーを選べます。
+  connect: サーバーの URL と「設定 → 一般」にある API キーを入力します。
+  seerr: Seerr の URL を入力し、ブラウザーのセッションまたは API キーで接続します。
+  defaults: 追加時の初期設定
+  folder: 作品を追加するときのルートフォルダーと品質プロファイルを選べます。
 options:
   loadError: 設定を読み込めませんでした。
   retry: 再試行

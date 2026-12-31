@@ -1,6 +1,7 @@
 /** Shared visual chrome for browse-card overlay buttons and action stacks. */
 // src/features/media-overlay/card-overlay.tsx
 
+import { registerCardControl } from "@/features/tour/targets";
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import {
 	Check,
@@ -32,6 +33,7 @@ import TooltipWrapper from "@/shared/ui/primitives/tooltip";
 interface CardOverlayProps {
 	providerLabel: string;
 	primaryState: MediaActionState;
+	canQuickAdd?: boolean;
 	primaryLabel: string;
 	primaryIcon?: ReactNode;
 	primaryTone?: "partial";
@@ -122,6 +124,14 @@ export function CardStackButton(props: {
 	return (
 		<button
 			type="button"
+			ref={(element) =>
+				registerCardControl(
+					element,
+					modifier === "advanced" && label.startsWith("Configure ")
+						? "configure"
+						: modifier,
+				)
+			}
 			className={`a2a-card-overlay__action a2a-card-overlay__action--${modifier}`}
 			onClick={withSwallow(onClick)}
 			onMouseDown={swallowEvent}
@@ -157,6 +167,7 @@ function StatusColumnMenu(props: {
 			<DropdownMenu.Trigger asChild>
 				<button
 					type="button"
+					ref={(element) => registerCardControl(element, "menu")}
 					className="a2a-card-overlay__menu-trigger"
 					aria-label={`${providerLabel} actions`}
 				>
@@ -206,6 +217,7 @@ interface StatusColumnOverlayProps extends CardOverlayProps {
 
 function StatusColumnOverlay({
 	providerLabel,
+	canQuickAdd,
 	primaryState,
 	primaryLabel,
 	primaryDisabled,
@@ -244,7 +256,15 @@ function StatusColumnOverlay({
 				>
 					<button
 						type="button"
+						ref={(element) =>
+							registerCardControl(element, {
+								provider: providerLabel,
+								state: primaryState,
+								quickAdd: !!canQuickAdd,
+							})
+						}
 						className="a2a-card-overlay__status-primary"
+						data-a2a-primary=""
 						data-state={primaryState}
 						onClick={withSwallow(onPrimaryAction)}
 						onMouseDown={swallowEvent}
@@ -270,6 +290,7 @@ function StatusColumnOverlay({
 
 function ActionRowOverlay({
 	providerLabel,
+	canQuickAdd,
 	primaryState,
 	primaryLabel,
 	primaryDisabled,
@@ -298,7 +319,15 @@ function ActionRowOverlay({
 		>
 			<button
 				type="button"
+				ref={(element) =>
+					registerCardControl(element, {
+						provider: providerLabel,
+						state: primaryState,
+						quickAdd: !!canQuickAdd,
+					})
+				}
 				className="a2a-card-overlay__row-primary"
+				data-a2a-primary=""
 				data-state={primaryState}
 				onClick={withSwallow(onPrimaryAction)}
 				onMouseDown={swallowEvent}
@@ -339,6 +368,7 @@ function CardOverlayChrome(props: CardOverlayProps): ReactElement {
 		primaryLabel,
 		primaryIcon,
 		primaryTone,
+		canQuickAdd,
 		primaryDisabled,
 		onPrimaryAction,
 		hasMapping,
@@ -413,7 +443,15 @@ function CardOverlayChrome(props: CardOverlayProps): ReactElement {
 			<div className="a2a-card-overlay__anchor-wrap">
 				<button
 					type="button"
+					ref={(element) =>
+						registerCardControl(element, {
+							provider: providerLabel,
+							state: primaryState,
+							quickAdd: !!canQuickAdd,
+						})
+					}
 					className="a2a-card-overlay__quick"
+					data-a2a-primary=""
 					data-state={primaryState}
 					data-tone={primaryTone}
 					onClick={withSwallow(onPrimaryAction)}

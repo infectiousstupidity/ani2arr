@@ -59,6 +59,7 @@ export function SeerrChangeTargetMainPane(props: {
 			</p>
 			<form className="mt-3 flex gap-2" onSubmit={handleSubmit}>
 				<input
+					aria-label="Search Seerr database"
 					value={searchQuery}
 					onChange={(event) => setSearchQuery(event.target.value)}
 					placeholder={defaultQuery}

@@ -18,6 +18,7 @@ import type { MappingIdentity } from "@/rpc/types";
 import { useRadarrMediaAction } from "@/features/media-action/use-radarr-media-action";
 import { SeerrAnimePageAction } from "@/features/seerr-request/seerr-request-button";
 import { useSonarrMediaAction } from "@/features/media-action/use-sonarr-media-action";
+import { usePageTour } from "@/content/tour/use-page-tour";
 import { MediaModal } from "@/features/media-modal";
 import { useMediaModalState } from "@/features/media-modal/hooks/use-media-modal-state";
 import type { MediaModalMetadataHint } from "@/features/media-modal/types";
@@ -418,6 +419,7 @@ export function ContentRoot({
 	const [hostElement, setHostElement] = useState<HTMLDivElement | null>(null);
 	useTheme({ current: hostElement });
 	useKeyboardFocus(hostElement);
+	usePageTour(hostElement);
 
 	const mediaModal = useMediaModalState();
 	const publicOptionsQuery = usePublicOptions();

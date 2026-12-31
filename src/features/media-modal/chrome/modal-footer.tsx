@@ -241,6 +241,7 @@ export function SetupFooter(props: SetupFooterProps): React.JSX.Element {
 		<FooterButtonSlot>
 			<Button
 				type="button"
+				data-tour="change-mapping"
 				onClick={onOpenMapping}
 				disabled={isSubmitting}
 				variant="outline"

@@ -36,6 +36,7 @@ export function SeerrFooter(props: SeerrFooterProps): React.JSX.Element {
 							variant="outline"
 							size="sm"
 							className={AUX_BUTTON_CLASS}
+							data-tour="change-seerr-target"
 							onClick={props.onChangeTarget}
 						>
 							Change Seerr target
