@@ -14,7 +14,7 @@
   <a href="https://chromewebstore.google.com/detail/ani2arr/eabpmdcepaidljblhlojckmkmnhdlfcc"><img alt="Get for Chrome" src="https://img.shields.io/badge/Get_for_Chrome-1559B4?style=for-the-badge&amp;logo=googlechrome&amp;logoColor=white"></a>
 </p>
 
-![AniList showing Frieren in Sonarr below the cover](docs/images/anime-page.png)
+![AniList with green checks for titles in the library and blue plus signs for titles you can add](docs/images/browse-page.png)
 
 ani2arr is a browser extension that matches the anime you’re browsing to a
 series or movie. It checks your connected services and shows you what’s
@@ -32,8 +32,8 @@ You need access to at least one of these services. If someone shares their
 Seerr server with you, you can use it without setting up Sonarr or Radarr.
 
 <p align="center">
-  <a href="docs/images/modal-add.png"><img src="docs/images/modal-add.png" width="48%" alt="Review a series and choose Sonarr settings"></a>
-  <a href="docs/images/modal-seerr-request.png"><img src="docs/images/modal-seerr-request.png" width="48%" alt="Choose which seasons to request through Seerr"></a>
+  <a href="docs/images/modal-add.png"><img src="docs/images/modal-add.png" width="58%" alt="Review the match for Kagurabachi and choose a Sonarr quality profile and series type"></a>
+  <a href="docs/images/modal-seerr-request.png"><img src="docs/images/modal-seerr-request.png" width="38%" alt="Choose which seasons to request through Seerr"></a>
 </p>
 
 With saved defaults, **Add to Sonarr** and **Add to Radarr** work in one
@@ -45,11 +45,13 @@ picks the wrong title.
 
 On [AniList](https://anilist.co/search/anime), you can hide titles you’re
 not interested in, select several anime or choose **Add season** to review
-a season’s lineup, such as Spring 2026.
+a season’s lineup, such as Spring 2027.
 
 Filter the list, check the matches and remove anything you don’t want before
 confirming. Sonarr and Radarr skip existing entries. To request several
 titles together, [use a signed-in Seerr 3.5.2 session](docs/troubleshooting.md#request-through-seerr).
+
+![AniList season review showing a movie to add, a series that needs a match and a series already in Sonarr](docs/images/bulk-review.png)
 
 ## Getting started
 

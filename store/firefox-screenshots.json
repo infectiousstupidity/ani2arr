@@ -1,43 +1,22 @@
 [
 	{
 		"file": "browse-page.png",
-		"caption": "Check library status while browsing anime on AniList."
-	},
-	{
-		"file": "anichart.png",
-		"caption": "Open a title in Seerr from the AniChart seasonal chart."
-	},
-	{
-		"file": "anilist-anime-page.png",
-		"caption": "See Sonarr and Seerr status on an AniList anime page."
+		"caption": "See which anime are already in your library as you browse AniList."
 	},
 	{
 		"file": "modal-add.png",
-		"caption": "Review the matched series and choose Sonarr settings before adding it."
-	},
-	{ "file": "modal-edit.png", "caption": "Edit an existing series in Sonarr." },
-	{
-		"file": "modal-mapping.png",
-		"caption": "Search for the correct series and override a match."
+		"caption": "Check the match and choose a quality profile and series type before adding a series to Sonarr."
 	},
 	{
 		"file": "modal-seerr-request.png",
 		"caption": "Choose which seasons to request in Seerr."
 	},
 	{
-		"file": "modal-seerr-target.png",
-		"caption": "Select the correct Seerr title when a match is missing or ambiguous."
+		"file": "bulk-review.png",
+		"caption": "Review an AniList season and check which titles need a match before adding them to Sonarr and Radarr."
 	},
 	{
-		"file": "options-provider.png",
-		"caption": "Configure server connections, quality profiles and root folders."
-	},
-	{
-		"file": "options-mapping.png",
-		"caption": "Review saved matches in the mapping editor."
-	},
-	{
-		"file": "options-ui.png",
-		"caption": "Choose which actions appear on anime pages and cards."
+		"file": "anichart.png",
+		"caption": "Check Sonarr library status on AniChart’s seasonal chart."
 	}
 ]
