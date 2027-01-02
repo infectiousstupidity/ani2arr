@@ -74,6 +74,17 @@ describe("getMediaActionStatus", () => {
 		});
 	});
 
+	it("opens mapping instead of retrying an invalid provider ID", () => {
+		expect(
+			getMediaActionStatus({
+				...baseInput,
+				mapping: { ...baseInput.mapping, providerId: 0 },
+				isInLibrary: null,
+				hasProviderId: false,
+			}).action,
+		).toBe("open-mapping");
+	});
+
 	it("opens mapping for unmapped or ambiguous titles and quick-adds mapped missing media", () => {
 		expect(
 			getMediaActionStatus({

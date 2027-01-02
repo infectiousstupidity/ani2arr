@@ -74,7 +74,9 @@ export function getMediaActionStatus(input: {
 
 	if (
 		input.hasStatusError ||
-		(input.mapping?.kind === "mapped" && input.isInLibrary === null)
+		(input.mapping?.kind === "mapped" &&
+			input.hasProviderId &&
+			input.isInLibrary === null)
 	) {
 		return {
 			state: "error",
