@@ -110,18 +110,21 @@ function syncOptionsSnapshots(queryClient: QueryClient): void {
 	);
 }
 
-export const useUpdatePublicOptions = () => {
+export const useUpdatePublicOptions = (options?: {
+	waitForSnapshot: boolean;
+}) => {
 	const queryClient = useQueryClient();
 
 	return useMutation<{ ok: true }, ExtensionError, PublicOptionsUpdate>({
 		mutationFn: (update) => getAni2arrApi().updatePublicOptions(update),
 		onSuccess: () => {
-			void getPublicOptionsSnapshot().then(
+			const refresh = getPublicOptionsSnapshot().then(
 				(publicOptions) => {
 					queryClient.setQueryData(queryKeys.publicOptions(), publicOptions);
 				},
 				() => {},
 			);
+			return options?.waitForSnapshot ? refresh : undefined;
 		},
 	});
 };
