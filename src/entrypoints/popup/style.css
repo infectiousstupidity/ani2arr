@@ -3,37 +3,78 @@
 
 @import "tailwindcss" source(none);
 @import "@/shared/styles/color-tokens.css";
-@import "@/shared/styles/provider-connection-status.css";
 
 @source "./index.tsx";
+@source "../../shared/ui/primitives/{button,select,switch,tooltip}.tsx";
 
 :root {
 	--bg-primary: #0b1622;
 	--bg-secondary: #151f2e;
 	--bg-tertiary: #253341;
 	--text-primary: #f7f9f9;
-	--text-secondary: #9fadbd;
-	--border-primary: #38444d;
-	--accent-primary: #3db4f2;
+	--text-secondary: #b5c4d6;
+	--border-primary: #405268;
+	--accent-primary: #56bef4;
 	--accent-hover: #299dd1;
 	--warning: #f2c94c;
 	--success: #00ba7c;
-	--success-foreground: #86efac;
-	--error: #f91880;
+	--success-foreground: #85d3bd;
+	--error: #ff809f;
 	--iconbutton-text: #f7f9f9;
 
 	color-scheme: dark;
 }
 
-html,
-body,
-#popup-root {
-	margin: 0;
-	padding: 0;
+body {
+	font-family: Inter, "Segoe UI", Arial, sans-serif;
 }
 
-body {
-	width: 360px;
+.a2a-tooltip-content {
+	max-width: 190px;
+	font-size: 12px;
+	line-height: 16px;
+	background: var(--bg-tertiary);
+	border-color: var(--border-primary);
+}
+.a2a-tooltip-arrow {
+	fill: var(--bg-tertiary);
+}
+
+thead button {
+	min-height: 32px;
+	cursor: help;
+	text-decoration: underline dotted #71859c;
+	text-underline-offset: 4px;
+}
+
+thead button:hover,
+thead button:focus-visible {
+	color: var(--accent-primary);
+}
+
+[role="switch"] {
+	position: relative;
+	width: 36px;
+	height: 20px;
+	border-width: 3px;
+	vertical-align: middle;
+}
+
+/* Keep the compact switch easy to click. */
+[role="switch"]::after {
+	content: "";
+	position: absolute;
+	inset: -14px -9px;
+}
+
+[role="switch"][data-state="unchecked"] {
+	background: #627287;
+}
+[role="switch"] span {
+	width: 14px;
+	height: 14px;
+}
+[role="switch"] span[data-state="checked"] {
+	translate: 16px;
 	background: var(--bg-primary);
-	color: var(--text-primary);
 }
