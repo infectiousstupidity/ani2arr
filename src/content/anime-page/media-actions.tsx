@@ -157,7 +157,8 @@ const MediaActions: React.FC<MediaActionsProps> = ({
 							? `flex-1 ${classNames.menuWidth} rounded-none`
 							: "w-full rounded-[3px]"
 					}`}
-					loadingText={primaryButtonText}
+					loadingText={state === "adding" ? "Adding…" : "Checking…"}
+					aria-label={isLoading ? primaryButtonText : undefined}
 				>
 					{primaryButtonText}
 				</Button>

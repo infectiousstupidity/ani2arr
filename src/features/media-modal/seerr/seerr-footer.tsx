@@ -75,7 +75,10 @@ export function SeerrFooter(props: SeerrFooterProps): React.JSX.Element {
 							className={FOOTER_BUTTON_CLASS}
 							disabled={!props.canRequest || props.isBusy}
 							isLoading={props.isRequesting}
-							loadingText="Requesting..."
+							loadingText="Requesting…"
+							aria-label={
+								props.isRequesting ? "Requesting via Seerr…" : undefined
+							}
 							onClick={props.onRequest}
 						>
 							{props.requestLabel}
