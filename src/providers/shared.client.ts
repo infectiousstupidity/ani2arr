@@ -7,9 +7,11 @@ import { readProviderErrorMessage } from "./provider-error";
 import type { ProviderCredentials, ProviderWriteGuard } from "./types";
 
 const REQUEST_TIMEOUT_MS = 15_000;
+export const FULL_LIBRARY_TIMEOUT_MS = 60_000;
 
 type ProviderRequestOptions = Omit<RequestInit, "body"> & {
 	json?: unknown;
+	timeoutMs?: number;
 	beforeSend?: ProviderWriteGuard;
 };
 
@@ -107,10 +109,15 @@ export class ProviderApiClient {
 		}
 
 		const controller = new AbortController();
-		const timeout = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+		const {
+			json,
+			beforeSend,
+			timeoutMs = REQUEST_TIMEOUT_MS,
+			...fetchOptions
+		} = options;
+		const timeout = setTimeout(() => controller.abort(), timeoutMs);
 
 		try {
-			const { json, beforeSend, ...fetchOptions } = options;
 			const body = json === undefined ? undefined : JSON.stringify(json);
 			const requestOptions: RequestInit = {
 				...fetchOptions,

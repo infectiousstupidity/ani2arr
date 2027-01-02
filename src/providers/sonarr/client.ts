@@ -6,7 +6,7 @@ import * as v from "valibot";
 import { createError } from "@/shared/errors/error-utils";
 import { ErrorCode } from "@/shared/errors/error.types";
 import type { SonarrSeriesId, TvdbId } from "../schemas";
-import { ProviderApiClient } from "../shared.client";
+import { FULL_LIBRARY_TIMEOUT_MS, ProviderApiClient } from "../shared.client";
 import type { ProviderCredentials, ProviderWriteGuard } from "../types";
 import {
 	SonarrGeneratedFolderSchema,
@@ -43,7 +43,9 @@ export class SonarrClient extends ProviderApiClient {
 	public async getAllSeries(
 		credentials: ProviderCredentials,
 	): Promise<SonarrSeries[]> {
-		const json = await this.requestJson("series", credentials);
+		const json = await this.requestJson("series", credentials, {
+			timeoutMs: FULL_LIBRARY_TIMEOUT_MS,
+		});
 		return v.parse(v.array(SonarrSeriesSchema), json);
 	}
 

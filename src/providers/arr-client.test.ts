@@ -80,8 +80,41 @@ const movie: RadarrMovie = {
 
 describe("Arr clients", () => {
 	afterEach(() => {
+		vi.useRealTimers();
 		vi.unstubAllGlobals();
 		vi.restoreAllMocks();
+	});
+
+	it("allows 60s for full libraries but only 15s for filtered reads", async () => {
+		vi.useFakeTimers();
+		const fetchMock = stubFetch();
+		fetchMock.mockImplementation(
+			(_url, init) =>
+				new Promise<never>((_resolve, reject) => {
+					init?.signal?.addEventListener("abort", () =>
+						reject(new DOMException("Aborted", "AbortError")),
+					);
+				}),
+		);
+		const sonarr = createSonarrClient();
+		const radarr = createRadarrClient();
+		const requests = Promise.allSettled([
+			sonarr.getAllSeries(credentials),
+			radarr.getAllMovies(credentials),
+			sonarr.findSeriesByTvdbId(series.tvdbId, credentials),
+			radarr.findMovieByTmdbId(movie.tmdbId, credentials),
+		]);
+		const aborted = () =>
+			fetchMock.mock.calls.map(([, init]) => init?.signal?.aborted);
+		await vi.advanceTimersByTimeAsync(14_999);
+		expect(aborted()).toEqual([false, false, false, false]);
+		await vi.advanceTimersByTimeAsync(1);
+		expect(aborted()).toEqual([false, false, true, true]);
+		await vi.advanceTimersByTimeAsync(44_999);
+		expect(aborted()).toEqual([false, false, true, true]);
+		await vi.advanceTimersByTimeAsync(1);
+		expect(aborted()).toEqual([true, true, true, true]);
+		await requests;
 	});
 
 	it("uses Sonarr TVDB, add, update, and season-pass endpoints", async () => {
