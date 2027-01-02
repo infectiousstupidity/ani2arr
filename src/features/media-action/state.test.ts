@@ -62,11 +62,24 @@ describe("getMediaActionStatus", () => {
 		).toBe("in-library");
 	});
 
-	it("opens mapping for unmapped or unknown status and quick-adds mapped missing media", () => {
+	it("retries unavailable library status without losing the match", () => {
+		expect(
+			getMediaActionStatus({ ...baseInput, isInLibrary: null }),
+		).toMatchObject({
+			state: "error",
+			action: "retry-status",
+			errorSource: "status",
+			hasMapping: true,
+			disabled: false,
+		});
+	});
+
+	it("opens mapping for unmapped or ambiguous titles and quick-adds mapped missing media", () => {
 		expect(
 			getMediaActionStatus({
 				...baseInput,
 				mapping: { kind: "unmapped", hadResolveAttempt: true },
+				isInLibrary: null,
 				hasProviderId: false,
 			}).action,
 		).toBe("open-mapping");

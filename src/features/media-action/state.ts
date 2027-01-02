@@ -72,7 +72,10 @@ export function getMediaActionStatus(input: {
 		};
 	}
 
-	if (input.hasStatusError) {
+	if (
+		input.hasStatusError ||
+		(input.mapping?.kind === "mapped" && input.isInLibrary === null)
+	) {
 		return {
 			state: "error",
 			action: "retry-status",
@@ -102,11 +105,7 @@ export function getMediaActionStatus(input: {
 		};
 	}
 
-	if (
-		input.mapping?.kind !== "mapped" ||
-		input.isInLibrary !== false ||
-		!input.hasProviderId
-	) {
+	if (input.mapping?.kind !== "mapped" || !input.hasProviderId) {
 		return {
 			state: "unknown",
 			action: "open-mapping",

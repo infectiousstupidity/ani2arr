@@ -6,7 +6,7 @@ import * as v from "valibot";
 import { createError } from "@/shared/errors/error-utils";
 import { ErrorCode } from "@/shared/errors/error.types";
 import type { RadarrMovieId, TmdbId } from "../schemas";
-import { ProviderApiClient } from "../shared.client";
+import { FULL_LIBRARY_TIMEOUT_MS, ProviderApiClient } from "../shared.client";
 import type { ProviderCredentials, ProviderWriteGuard } from "../types";
 import {
 	RadarrLookupMovieSchema,
@@ -40,7 +40,9 @@ export class RadarrClient extends ProviderApiClient {
 	public async getAllMovies(
 		credentials: ProviderCredentials,
 	): Promise<RadarrMovie[]> {
-		const json = await this.requestJson("movie", credentials);
+		const json = await this.requestJson("movie", credentials, {
+			timeoutMs: FULL_LIBRARY_TIMEOUT_MS,
+		});
 		return v.parse(v.array(RadarrMovieSchema), json);
 	}
 
