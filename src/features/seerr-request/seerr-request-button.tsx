@@ -45,6 +45,7 @@ export function SeerrAnimePageAction({
 		statusBlocked,
 		onOpenModal,
 	});
+	const isChecking = action.status.state === "checking";
 	const hasOpenAction = action.openProvider !== null;
 
 	const handlePrimaryClick = (event: MouseEvent<HTMLButtonElement>): void => {
@@ -71,6 +72,9 @@ export function SeerrAnimePageAction({
 				variant="primary"
 				onClick={handlePrimaryClick}
 				disabled={action.status.disabled}
+				isLoading={isChecking}
+				loadingText="Checking…"
+				aria-label={isChecking ? action.status.label : undefined}
 				className={`${compact ? "h-6.5 text-[11px]" : "h-8.75 text-[14px]"} w-full rounded-[3px]`}
 			>
 				<span className="inline-flex min-w-0 items-center justify-center gap-2">
