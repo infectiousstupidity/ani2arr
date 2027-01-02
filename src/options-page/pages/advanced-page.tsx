@@ -21,7 +21,10 @@ export const AdvancedPage = ({
 	const saveOptions = useUpdatePublicOptions();
 	const [showResetDialog, setShowResetDialog] = useState(false);
 	const { resetExtensionState, isResetting, resetError, resetSuccess } = reset;
-	const debugLogging = publicOptions?.debugLogging ?? false;
+	const debugLogging =
+		saveOptions.isPending && saveOptions.variables.type === "debugLogging"
+			? saveOptions.variables.value
+			: (publicOptions?.debugLogging ?? false);
 
 	const resetStatus =
 		resetError ??
@@ -36,7 +39,8 @@ export const AdvancedPage = ({
 		: null;
 
 	const updateDebugLogging = (checked: boolean): void => {
-		if (!publicOptions || saveOptions.isPending) return;
+		if (!publicOptions || saveOptions.isPending || checked === debugLogging)
+			return;
 		saveOptions.mutate({ type: "debugLogging", value: checked });
 	};
 
@@ -115,13 +119,15 @@ export const AdvancedPage = ({
 					<Switch
 						id="advanced-debug-logging"
 						checked={debugLogging}
-						disabled={saveOptions.isPending || !publicOptions}
+						disabled={!publicOptions}
+						aria-disabled={saveOptions.isPending || !publicOptions}
+						className="aria-disabled:cursor-wait"
 						onCheckedChange={updateDebugLogging}
 					/>
 				</SettingsRow>
 				{diagnosticsStatus ? (
 					<p className="text-sm font-semibold text-error" role="alert">
-						{diagnosticsStatus}
+						{diagnosticsStatus} Try toggling debug logging again.
 					</p>
 				) : null}
 			</SettingsSection>

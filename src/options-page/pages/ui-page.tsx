@@ -14,11 +14,9 @@ import {
 } from "lucide-react";
 import {
 	ANILIST_TITLE_LANGUAGES,
-	isAniListTitleLanguage,
 	type AniListTitleLanguage,
 } from "@/anilist/title";
 import { usePublicOptions, useUpdatePublicOptions } from "@/queries/options";
-import type { PublicOptionsUpdate } from "@/settings/schema";
 import type {
 	BadgeVisibility,
 	BrowseCardPrimaryStatus,
@@ -42,19 +40,14 @@ type BrowseCardSettings =
 type AnimePageProvider = keyof PublicOptions["ui"]["animePages"];
 type IconComponent = ComponentType<{ className?: string }>;
 
-interface SegmentedButtonOption {
-	label: string;
-	value: string;
-}
-
-interface SegmentedButtonsProps {
+interface SegmentedButtonsProps<T extends string> {
 	ariaLabel?: string;
 	ariaLabelledBy?: string;
 	className?: string;
-	disabled?: boolean;
-	onChange: (value: string) => void;
-	options: readonly SegmentedButtonOption[];
-	value: string;
+	pending: boolean;
+	onChange: (value: T) => void;
+	options: readonly { label: string; value: T }[];
+	value: T;
 }
 
 const BROWSE_CARD_MODE_OPTIONS: readonly {
@@ -94,26 +87,24 @@ const UI_PROVIDER_CONTROLS = [
 const SEGMENTED_ITEM_CLASS =
 	"min-h-10 cursor-pointer rounded-sm px-2 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-primary";
 
-function isBrowseCardMode(mode: string): mode is BrowseCardMode {
-	return BROWSE_CARD_MODE_OPTIONS.some((option) => option.value === mode);
+function SaveError({ error, setting }: { error: unknown; setting: string }) {
+	if (!error) return null;
+	return (
+		<p className="text-sm font-semibold text-error" role="alert">
+			{getUserErrorMessage(error, "Could not save this change.")} Try changing{" "}
+			{setting} again.
+		</p>
+	);
 }
 
-function getBrowseCardMode(options: BrowseCardSettings): BrowseCardMode {
-	return options.enabled ? options.visibility : "hidden";
-}
-
-function isBrowseCardPrimaryStatus(
-	value: string,
-): value is BrowseCardPrimaryStatus {
-	return BROWSE_CARD_PRIMARY_OPTIONS.some((option) => option.value === value);
-}
-
-function SegmentedButtons(props: SegmentedButtonsProps): React.JSX.Element {
+function SegmentedButtons<T extends string>(
+	props: SegmentedButtonsProps<T>,
+): React.JSX.Element {
 	const {
 		ariaLabel,
 		ariaLabelledBy,
 		className,
-		disabled,
+		pending,
 		onChange,
 		options,
 		value,
@@ -139,15 +130,17 @@ function SegmentedButtons(props: SegmentedButtonsProps): React.JSX.Element {
 						type="button"
 						role="radio"
 						aria-checked={selected}
-						disabled={disabled}
+						aria-disabled={pending}
 						className={cn(
 							SEGMENTED_ITEM_CLASS,
 							selected
 								? "bg-accent-primary text-white"
 								: "text-text-secondary hover:bg-bg-tertiary hover:text-text-primary",
-							disabled && "cursor-not-allowed opacity-60",
+							pending && "cursor-wait",
 						)}
-						onClick={() => onChange(option.value)}
+						onClick={() => {
+							if (!pending && !selected) onChange(option.value);
+						}}
 					>
 						{option.label}
 					</button>
@@ -161,12 +154,16 @@ function BrowseCardModeControl(props: {
 	provider: BrowseCardProvider;
 	label: string;
 	Icon: IconComponent;
-	value: BrowseCardMode;
-	disabled: boolean;
-	onChange: (provider: BrowseCardProvider, mode: string) => void;
+	browse: BrowseCardSettings;
 }): React.JSX.Element {
-	const { provider, label, Icon, value, disabled, onChange } = props;
+	const { provider, label, Icon, browse } = props;
 	const labelId = `ui-browse-${provider}-label`;
+	const save = useUpdatePublicOptions();
+	const patch =
+		save.isPending && save.variables.type === "browseCard"
+			? save.variables.patch
+			: undefined;
+	const enabled = patch?.enabled ?? browse.enabled;
 
 	return (
 		<div className="flex min-h-30 min-w-0 flex-col justify-center gap-4">
@@ -180,12 +177,22 @@ function BrowseCardModeControl(props: {
 				</Label>
 			</div>
 			<SegmentedButtons
-				value={value}
-				onChange={(mode) => onChange(provider, mode)}
+				value={enabled ? (patch?.visibility ?? browse.visibility) : "hidden"}
+				onChange={(mode) =>
+					save.mutate({
+						type: "browseCard",
+						provider,
+						patch:
+							mode === "hidden"
+								? { enabled: false }
+								: { enabled: true, visibility: mode },
+					})
+				}
 				options={BROWSE_CARD_MODE_OPTIONS}
 				ariaLabelledBy={labelId}
-				disabled={disabled}
+				pending={save.isPending}
 			/>
+			<SaveError error={save.error} setting={`${label} browse cards`} />
 		</div>
 	);
 }
@@ -194,15 +201,18 @@ function AnimePageSwitch(props: {
 	provider: AnimePageProvider;
 	label: string;
 	Icon: IconComponent;
-	checked: boolean;
-	disabled: boolean;
-	onChange: (provider: AnimePageProvider, enabled: boolean) => void;
+	enabled: boolean;
 }): React.JSX.Element {
-	const { provider, label, Icon, checked, disabled, onChange } = props;
+	const { provider, label, Icon } = props;
 	const id = `ui-anime-${provider}`;
+	const save = useUpdatePublicOptions();
+	const checked =
+		save.isPending && save.variables.type === "animePage"
+			? save.variables.enabled
+			: props.enabled;
 
 	return (
-		<div className="flex min-h-23 items-center rounded-lg border border-border-primary/40 bg-bg-tertiary/10 p-4">
+		<div className="flex min-h-23 flex-col justify-center rounded-lg border border-border-primary/40 bg-bg-tertiary/10 p-4">
 			<div className="flex min-h-11 w-full items-center justify-between gap-4">
 				<div className="flex min-w-0 items-center gap-2.5 text-text-primary">
 					<Icon className="h-5 w-5 shrink-0" />
@@ -215,72 +225,39 @@ function AnimePageSwitch(props: {
 				</div>
 				<Switch
 					id={id}
-					className="shrink-0"
+					className="aria-disabled:cursor-wait"
 					checked={checked}
-					disabled={disabled}
-					onCheckedChange={(enabled) => onChange(provider, enabled)}
+					aria-disabled={save.isPending}
+					onCheckedChange={(enabled) => {
+						if (save.isPending || enabled === checked) return;
+						save.mutate({ type: "animePage", provider, enabled });
+					}}
 				/>
 			</div>
+			<SaveError error={save.error} setting={`${label} anime pages`} />
 		</div>
 	);
 }
 
 export const UiPage = (): React.JSX.Element | null => {
 	const { data: publicOptions } = usePublicOptions();
-	const saveOptions = useUpdatePublicOptions();
+	const titleSave = useUpdatePublicOptions();
+	const primarySave = useUpdatePublicOptions();
 	const uiOptions = publicOptions?.ui;
-	const isSaving = saveOptions.isPending;
-	const saveError = saveOptions.error
-		? getUserErrorMessage(saveOptions.error, "Failed to save UI settings.")
-		: null;
-
-	const updateSettings = (update: PublicOptionsUpdate): void => {
-		if (!uiOptions || isSaving) return;
-		saveOptions.mutate(update);
-	};
-
-	const updateTitleLanguage = (value: string): void => {
-		if (!isAniListTitleLanguage(value)) return;
-		updateSettings({ type: "titleLanguage", value });
-	};
-
-	const updateBrowsePrimaryStatus = (value: string): void => {
-		if (!isBrowseCardPrimaryStatus(value)) return;
-		updateSettings({ type: "browseCardPrimaryStatus", value });
-	};
-
-	const updateBrowseProviderMode = (
-		provider: BrowseCardProvider,
-		mode: string,
-	): void => {
-		if (!isBrowseCardMode(mode)) return;
-		updateSettings({
-			type: "browseCard",
-			provider,
-			patch:
-				mode === "hidden"
-					? { enabled: false }
-					: { enabled: true, visibility: mode },
-		});
-	};
-
-	const setAnimePageEnabled = (
-		provider: AnimePageProvider,
-		enabled: boolean,
-	): void => {
-		updateSettings({ type: "animePage", provider, enabled });
-	};
-
 	if (!uiOptions) return null;
+
+	const titleLanguage =
+		titleSave.isPending && titleSave.variables.type === "titleLanguage"
+			? titleSave.variables.value
+			: uiOptions.preferredAniListTitleLanguage;
+	const primaryStatus =
+		primarySave.isPending &&
+		primarySave.variables.type === "browseCardPrimaryStatus"
+			? primarySave.variables.value
+			: uiOptions.browseCards.primaryStatus;
 
 	return (
 		<div className="space-y-10">
-			{saveError ? (
-				<p className="text-sm font-semibold text-error" role="alert">
-					{saveError}
-				</p>
-			) : null}
-
 			<SettingsSection
 				title="AniList display title language"
 				description="Choose the AniList title language used in the media modal."
@@ -288,13 +265,16 @@ export const UiPage = (): React.JSX.Element | null => {
 				divider="none"
 			>
 				<SegmentedButtons
-					value={uiOptions.preferredAniListTitleLanguage}
-					onChange={updateTitleLanguage}
+					value={titleLanguage}
+					onChange={(value) =>
+						titleSave.mutate({ type: "titleLanguage", value })
+					}
 					options={TITLE_LANGUAGE_OPTIONS}
 					ariaLabel="Preferred AniList title language"
 					className="w-full max-w-md"
-					disabled={isSaving}
+					pending={titleSave.isPending}
 				/>
+				<SaveError error={titleSave.error} setting="the title language" />
 			</SettingsSection>
 
 			<SettingsSection
@@ -316,12 +296,18 @@ export const UiPage = (): React.JSX.Element | null => {
 							both Arr and Seerr can handle the title.
 						</p>
 						<SegmentedButtons
-							value={uiOptions.browseCards.primaryStatus}
-							onChange={updateBrowsePrimaryStatus}
+							value={primaryStatus}
+							onChange={(value) =>
+								primarySave.mutate({ type: "browseCardPrimaryStatus", value })
+							}
 							options={BROWSE_CARD_PRIMARY_OPTIONS}
 							ariaLabelledBy="ui-browse-primary-status-label"
 							className="w-full"
-							disabled={isSaving}
+							pending={primarySave.isPending}
+						/>
+						<SaveError
+							error={primarySave.error}
+							setting="the primary browse-card status"
 						/>
 					</div>
 
@@ -349,9 +335,7 @@ export const UiPage = (): React.JSX.Element | null => {
 								provider={provider}
 								label={label}
 								Icon={Icon}
-								value={getBrowseCardMode(uiOptions.browseCards[provider])}
-								disabled={isSaving}
-								onChange={updateBrowseProviderMode}
+								browse={uiOptions.browseCards[provider]}
 							/>
 						))}
 					</div>
@@ -403,9 +387,7 @@ export const UiPage = (): React.JSX.Element | null => {
 							provider={provider}
 							label={label}
 							Icon={Icon}
-							checked={uiOptions.animePages[provider].enabled}
-							disabled={isSaving}
-							onChange={setAnimePageEnabled}
+							enabled={uiOptions.animePages[provider].enabled}
 						/>
 					))}
 				</div>

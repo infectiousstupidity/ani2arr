@@ -12,12 +12,6 @@ export const ANILIST_TITLE_LANGUAGES = ["english", "romaji", "native"] as const;
 
 export type AniListTitleLanguage = (typeof ANILIST_TITLE_LANGUAGES)[number];
 
-export const isAniListTitleLanguage = (
-	value: unknown,
-): value is AniListTitleLanguage =>
-	typeof value === "string" &&
-	ANILIST_TITLE_LANGUAGES.includes(value as AniListTitleLanguage);
-
 const TITLE_LANGUAGE_ORDER: AniListTitleLanguage[] = [
 	"english",
 	"romaji",
