@@ -22,7 +22,6 @@ popup:
   animePagesDescription: Show or hide buttons on individual anime pages.
   noProviderConfigured: No provider configured yet
   noProviderConfiguredDescription: Configure Sonarr, Radarr, or Seerr in the full settings page to enable quick settings here.
-  saving: Saving...
   saveError: Failed to save settings.
 options:
   loadError: Unable to load settings.

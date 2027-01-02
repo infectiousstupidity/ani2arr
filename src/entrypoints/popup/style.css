@@ -5,7 +5,7 @@
 @import "@/shared/styles/color-tokens.css";
 
 @source "./index.tsx";
-@source "../../shared/ui/primitives/{button,select,switch,tooltip}.tsx";
+@source "../../shared/ui/primitives/{button,switch,tooltip}.tsx";
 
 :root {
 	--bg-primary: #0b1622;

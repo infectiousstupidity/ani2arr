@@ -4,7 +4,7 @@
 import React from "react";
 import { createRoot } from "react-dom/client";
 import { QueryClientProvider } from "@tanstack/react-query";
-import { ExternalLink, Settings } from "lucide-react";
+import { ChevronDown, ExternalLink, Settings } from "lucide-react";
 import { browser } from "wxt/browser";
 import { openOptionsPage } from "@/rpc/runtime-messages";
 import { createExtensionQueryClient } from "@/queries/query-client";
@@ -19,14 +19,8 @@ import {
 	SeerrIcon,
 	SonarrIcon,
 } from "@/features/provider-ui/provider-icons";
+import type { UiOptions } from "@/settings/types";
 import Button from "@/shared/ui/primitives/button";
-import {
-	Select,
-	SelectContent,
-	SelectItem,
-	SelectTrigger,
-	SelectValue,
-} from "@/shared/ui/primitives/select";
 import { Switch } from "@/shared/ui/primitives/switch";
 import TooltipWrapper, {
 	TooltipProvider,
@@ -42,14 +36,127 @@ const connections = [
 	{ provider: "seerr", label: "Seerr", Icon: SeerrIcon },
 ] as const;
 
+function ProviderRow({
+	connection,
+	configured,
+	showControls,
+	ui,
+}: {
+	connection: (typeof connections)[number];
+	configured: boolean;
+	showControls: boolean;
+	ui: UiOptions;
+}): React.JSX.Element {
+	const { provider, label, Icon } = connection;
+	const openLabel = i18n.t("popup.openProviderSettings", [label]);
+	// Keep each optimistic value visible until its saved snapshot reaches the cache.
+	const browseSave = useUpdatePublicOptions({ waitForSnapshot: true });
+	const animeSave = useUpdatePublicOptions({ waitForSnapshot: true });
+	const browse = ui.browseCards[provider];
+	const patch =
+		browseSave.isPending && browseSave.variables.type === "browseCard"
+			? browseSave.variables.patch
+			: undefined;
+	const enabled = patch?.enabled ?? browse.enabled;
+	const checked =
+		animeSave.isPending && animeSave.variables.type === "animePage"
+			? animeSave.variables.enabled
+			: ui.animePages[provider].enabled;
+	const error = browseSave.error ?? animeSave.error;
+	return (
+		<>
+			<tr className="h-[63px] border-t border-border-primary/50">
+				<th scope="row" className="text-left font-normal">
+					<button
+						type="button"
+						className="flex min-h-11 cursor-pointer items-center gap-2 text-left text-[11.5px] leading-4 hover:text-accent-primary"
+						title={openLabel}
+						aria-label={openLabel}
+						aria-describedby={`${provider}-status`}
+						onClick={() => openOptionsPage({ sectionId: provider })}
+					>
+						<Icon className="size-4.5 text-text-secondary" />
+						<span>
+							<span className="flex items-center gap-1.5 text-sm font-semibold">
+								{label}
+								<ExternalLink className="size-3 text-text-secondary" />
+							</span>
+							<span
+								id={`${provider}-status`}
+								className={
+									configured ? "text-success-foreground" : "text-text-secondary"
+								}
+							>
+								{configured
+									? i18n.t("popup.configured")
+									: i18n.t("popup.notConfigured")}
+							</span>
+						</span>
+					</button>
+				</th>
+				{showControls && (
+					<>
+						<td>
+							{/* Firefox auto-sizes toolbar popups on DOM changes, dismissing Radix Select on resize. */}
+							<div className="relative mx-auto w-25.5">
+								<select
+									aria-label={`${label} ${i18n.t("popup.browseCards")}`}
+									className="h-8.5 w-full cursor-pointer appearance-none rounded-md border border-border-primary bg-bg-tertiary/50 pl-2.5 pr-7 text-[13px] text-text-primary hover:border-text-secondary focus-visible:border-accent-primary focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-accent-primary disabled:cursor-wait disabled:opacity-100"
+									value={
+										enabled ? (patch?.visibility ?? browse.visibility) : "off"
+									}
+									disabled={browseSave.isPending}
+									onChange={(event) => {
+										const value = event.currentTarget.value;
+										browseSave.mutate({
+											type: "browseCard",
+											provider,
+											patch:
+												value === "always" || value === "hover"
+													? { enabled: true, visibility: value }
+													: { enabled: false },
+										});
+									}}
+								>
+									<option value="off">{i18n.t("popup.off")}</option>
+									<option value="always">{i18n.t("popup.always")}</option>
+									<option value="hover">{i18n.t("popup.onHover")}</option>
+								</select>
+								<ChevronDown className="pointer-events-none absolute right-2.5 top-1/2 size-4 -translate-y-1/2 opacity-50" />
+							</div>
+						</td>
+						<td>
+							<Switch
+								aria-label={`${label} ${i18n.t("popup.animePages")}`}
+								checked={checked}
+								className="disabled:cursor-wait disabled:opacity-100"
+								disabled={animeSave.isPending}
+								onCheckedChange={(enabled) =>
+									animeSave.mutate({ type: "animePage", provider, enabled })
+								}
+							/>
+						</td>
+					</>
+				)}
+			</tr>
+			{error && (
+				<tr>
+					<td colSpan={3} className="wrap-anywhere pb-2 text-xs text-error">
+						<span role="alert">
+							{error.message ?? i18n.t("popup.saveError")}
+						</span>
+					</td>
+				</tr>
+			)}
+		</>
+	);
+}
+
 export function QuickSettings(): React.JSX.Element {
 	usePublicOptionsQuerySync();
 
 	const publicOptionsQuery = usePublicOptions();
-	const saveOptions = useUpdatePublicOptions();
-
 	const publicSettings = publicOptionsQuery.data;
-	const isSaving = saveOptions.isPending;
 
 	if (!publicSettings) {
 		if (publicOptionsQuery.isError) {
@@ -96,10 +203,8 @@ export function QuickSettings(): React.JSX.Element {
 				<span className="text-[11px] text-text-secondary">
 					v{extensionVersion}
 				</span>
-				<span className="ml-auto text-xs text-text-secondary" role="status">
-					{isSaving && i18n.t("popup.saving")}
-				</span>
 				<Button
+					className="ml-auto"
 					variant="ghost"
 					size="icon"
 					aria-label={settingsLabel}
@@ -142,99 +247,15 @@ export function QuickSettings(): React.JSX.Element {
 						</tr>
 					</thead>
 					<tbody>
-						{connections.map(({ provider, label, Icon }) => {
-							const browse = ui.browseCards[provider];
-							const openLabel = i18n.t("popup.openProviderSettings", [label]);
-							return (
-								<tr
-									key={provider}
-									className="h-[63px] border-t border-border-primary/50"
-								>
-									<th scope="row" className="text-left font-normal">
-										<button
-											type="button"
-											className="flex min-h-11 cursor-pointer items-center gap-2 text-left text-[11.5px] leading-4 hover:text-accent-primary"
-											title={openLabel}
-											aria-label={openLabel}
-											aria-describedby={`${provider}-status`}
-											onClick={() => openOptionsPage({ sectionId: provider })}
-										>
-											<Icon className="size-4.5 text-text-secondary" />
-											<span>
-												<span className="flex items-center gap-1.5 text-sm font-semibold">
-													{label}
-													<ExternalLink className="size-3 text-text-secondary" />
-												</span>
-												<span
-													id={`${provider}-status`}
-													className={
-														configured[provider]
-															? "text-success-foreground"
-															: "text-text-secondary"
-													}
-												>
-													{configured[provider]
-														? i18n.t("popup.configured")
-														: i18n.t("popup.notConfigured")}
-												</span>
-											</span>
-										</button>
-									</th>
-									{showControls && (
-										<>
-											<td>
-												<Select
-													value={browse.enabled ? browse.visibility : "off"}
-													disabled={isSaving}
-													onValueChange={(value) => {
-														saveOptions.mutate({
-															type: "browseCard",
-															provider,
-															patch:
-																value === "always" || value === "hover"
-																	? { enabled: true, visibility: value }
-																	: { enabled: false },
-														});
-													}}
-												>
-													<SelectTrigger
-														aria-label={`${label} ${browseCards}`}
-														className="mx-auto h-8.5 w-25.5 gap-1 bg-bg-tertiary/50 px-2.5 py-0 text-[13px] hover:border-text-secondary"
-													>
-														<SelectValue />
-													</SelectTrigger>
-													<SelectContent position="item-aligned">
-														<SelectItem value="off">
-															{i18n.t("popup.off")}
-														</SelectItem>
-														<SelectItem value="always">
-															{i18n.t("popup.always")}
-														</SelectItem>
-														<SelectItem value="hover">
-															{i18n.t("popup.onHover")}
-														</SelectItem>
-													</SelectContent>
-												</Select>
-											</td>
-											<td>
-												<Switch
-													aria-label={`${label} ${animePages}`}
-													checked={ui.animePages[provider].enabled}
-													disabled={isSaving}
-													onCheckedChange={(enabled) =>
-														saveOptions.mutate({
-															type: "animePage",
-															provider,
-															enabled,
-														})
-													}
-												/>
-											</td>
-										</>
-									)}
-								</tr>
-							);
-						})}
+						{connections.map((connection) => (
+							<ProviderRow
+								key={connection.provider}
+								connection={connection}
+								configured={configured[connection.provider]}
+								showControls={showControls}
+								ui={ui}
+							/>
+						))}
 					</tbody>
 				</table>
 				{!showControls && (
@@ -246,14 +267,6 @@ export function QuickSettings(): React.JSX.Element {
 							{i18n.t("popup.noProviderConfiguredDescription")}
 						</p>
 					</section>
-				)}
-				{saveOptions.isError && (
-					<p
-						role="alert"
-						className="wrap-anywhere pb-2 text-center text-xs text-error"
-					>
-						{saveOptions.error.message ?? i18n.t("popup.saveError")}
-					</p>
 				)}
 			</main>
 		</TooltipProvider>
