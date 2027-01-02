@@ -50,8 +50,8 @@ function ProviderRow({
 	const { provider, label, Icon } = connection;
 	const openLabel = i18n.t("popup.openProviderSettings", [label]);
 	// Keep each optimistic value visible until its saved snapshot reaches the cache.
-	const browseSave = useUpdatePublicOptions({ waitForSnapshot: true });
-	const animeSave = useUpdatePublicOptions({ waitForSnapshot: true });
+	const browseSave = useUpdatePublicOptions();
+	const animeSave = useUpdatePublicOptions();
 	const browse = ui.browseCards[provider];
 	const patch =
 		browseSave.isPending && browseSave.variables.type === "browseCard"
