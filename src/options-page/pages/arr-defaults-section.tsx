@@ -56,7 +56,7 @@ const getInitialDefaults = <T extends ArrDefaultsState>(
 	const firstQualityProfile = formResources?.qualityProfiles[0];
 
 	return {
-		...structuredClone(savedDefaults),
+		...savedDefaults,
 		...(!savedDefaults.rootFolderPath && firstRootFolder
 			? { rootFolderPath: firstRootFolder.path }
 			: {}),
@@ -66,47 +66,28 @@ const getInitialDefaults = <T extends ArrDefaultsState>(
 	};
 };
 
-export const ArrDefaultsSection = <T extends ArrDefaultsState>({
-	formResources,
-	savedDefaults,
-	...props
-}: ArrDefaultsSectionProps<T>) => {
-	// Remount the draft when saved values or resource-derived defaults change.
-	const draftKey = JSON.stringify({
-		savedDefaults,
-		firstRootFolder: formResources?.rootFolders[0]?.path,
-		firstQualityProfile: formResources?.qualityProfiles[0]?.id,
-	});
-
-	return (
-		<ArrDefaultsDraft
-			key={draftKey}
-			formResources={formResources}
-			initialValues={getInitialDefaults(savedDefaults, formResources)}
-			savedValues={savedDefaults}
-			{...props}
-		/>
-	);
-};
+export const ArrDefaultsSection = <T extends ArrDefaultsState>(
+	props: ArrDefaultsSectionProps<T>,
+) => <ArrDefaultsDraft key={JSON.stringify(props.savedDefaults)} {...props} />;
 
 const ArrDefaultsDraft = <T extends ArrDefaultsState>({
 	provider,
 	description,
 	formResources,
-	initialValues,
 	isFetching,
-	savedValues,
+	savedDefaults,
 	saveOptions,
 	toUpdate,
 	renderFields,
-}: Omit<ArrDefaultsSectionProps<T>, "savedDefaults"> & {
-	initialValues: T;
-	savedValues: T;
-}) => {
+}: ArrDefaultsSectionProps<T>) => {
 	const label = PROVIDER_LABELS[provider];
-	const [values, setValues] = useState(() => structuredClone(initialValues));
+	const [edits, setEdits] = useState<Partial<T>>({});
+	const initialValues = getInitialDefaults(savedDefaults, formResources);
+	const values = { ...initialValues, ...edits };
+	if (edits.tags?.length === 0) delete values.tags;
+
 	const hasDraftChanges = !areDefaultsEqual(values, initialValues);
-	const hasPersistableChanges = !areDefaultsEqual(values, savedValues);
+	const hasPersistableChanges = !areDefaultsEqual(values, savedDefaults);
 	const saveError = saveOptions.error
 		? getUserErrorMessage(
 				saveOptions.error,
@@ -115,18 +96,16 @@ const ArrDefaultsDraft = <T extends ArrDefaultsState>({
 		: null;
 
 	const updateDefaults: ArrDefaultsChange<T> = (field, value) => {
-		setValues((current) => ({ ...current, [field]: value }));
+		setEdits((current) => ({ ...current, [field]: value }));
 	};
 
 	const updateTags = ({ tagIds, freeformTags }: ProviderTagSelection) => {
-		setValues((current) => {
-			const next: T = { ...current, freeformTags };
-			if (tagIds.length === 0) {
-				delete next.tags;
-				return next;
-			}
-			return { ...next, tags: tagIds };
-		});
+		// Until tag labels load, the field can only edit freeform tags.
+		setEdits((current) => ({
+			...current,
+			freeformTags,
+			...(formResources ? { tags: tagIds } : {}),
+		}));
 	};
 
 	return (
@@ -169,7 +148,7 @@ const ArrDefaultsDraft = <T extends ArrDefaultsState>({
 					type="button"
 					variant="ghost"
 					disabled={!hasDraftChanges || saveOptions.isPending}
-					onClick={() => setValues(structuredClone(initialValues))}
+					onClick={() => setEdits({})}
 				>
 					Cancel
 				</Button>
